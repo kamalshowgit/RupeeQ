@@ -361,7 +361,7 @@ async def meta_login(request: Request):
         "redirect_uri": meta_redirect_uri(),
         "state": state,
         "response_type": "code",
-        "scope": "public_profile"
+        "scope": "public_profile,email",
     }
     return Response(
         status_code=303,
