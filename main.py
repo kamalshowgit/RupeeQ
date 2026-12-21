@@ -390,7 +390,7 @@ async def meta_callback(request: Request):
             return Response(status_code=303, headers={"Location": "/?auth=failed"})
         profile_response = await client.get(
             f"{API_URL}/me",
-            params={"fields": "id,name,email", "access_token": token_response.json()["access_token"]},
+            params={"fields": "id,name", "access_token": token_response.json()["access_token"]},
         )
         if profile_response.is_error or not profile_response.json().get("id"):
             return Response(status_code=303, headers={"Location": "/?auth=failed"})
@@ -399,7 +399,6 @@ async def meta_callback(request: Request):
     request.session["user"] = {
         "id": str(profile["id"]),
         "name": profile.get("name", "Business owner"),
-        "email": profile.get("email"),
     }
     return Response(status_code=303, headers={"Location": "/"})
 
