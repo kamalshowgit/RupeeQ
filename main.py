@@ -732,3 +732,14 @@ async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Hea
     if notify:
         await notify_submitter(*notify)
     return {"ok": True, "status": "VERIFIED_PAID"}
+
+
+from fastapi.responses import FileResponse
+
+@app.get("/privacy-policy")
+async def privacy_policy():
+    return FileResponse("templates/privacy-policy.html")
+
+@app.get("/terms-of-service")
+async def terms_of_service():
+    return FileResponse("templates/terms-of-service.html")
