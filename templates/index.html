@@ -28,7 +28,7 @@
       </a>
       <p class="mt-8 text-xs font-bold tracking-[.13em] uppercase text-emerald-700">WhatsApp reminders & service alerts</p>
       <h1 class="mt-3 text-3xl font-bold tracking-tight">Your business,<br>ready to reach & collect.</h1>
-      <p class="mt-3 text-sm text-slate-500 leading-6">Sign in with Meta to upload lists, send WhatsApp templates, track delivery, and reconcile payments.</p>
+      <p class="mt-3 text-sm text-slate-500 leading-6">Sign in with Meta to upload lists, preview templates, send bulk WhatsApp reminders, and reconcile payments.</p>
       <a href="/auth/meta/start" class="mt-6 flex items-center justify-center gap-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm px-4 py-3">
         <b class="text-lg">f</b> Continue with Meta <span class="ml-auto">→</span>
       </a>
@@ -60,15 +60,18 @@
       </div>
     </header>
 
-    <section class="grid lg:grid-cols-[.9fr_1.1fr] gap-4 mb-6">
+    <section class="grid lg:grid-cols-[.95fr_1.05fr] gap-4 mb-6">
       <form id="uploadForm" class="card p-5 sm:p-6">
         <div class="flex justify-between items-start gap-3 mb-4">
           <div>
             <h2 class="font-bold text-base">New WhatsApp batch</h2>
-            <p class="text-xs text-slate-500 mt-1">Leave amount blank for service notices</p>
+            <p class="text-xs text-slate-500 mt-1">Upload or paste Name, Phone, Amount (blank = service notice)</p>
           </div>
           <span id="modeBadge" data-mock="{{ '1' if mock_whatsapp else '0' }}" class="text-[10px] rounded bg-amber-50 text-amber-800 px-2 py-1 font-semibold"></span>
         </div>
+
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="fileInput">Upload CSV / TXT / TSV (optional)</label>
+        <input id="fileInput" type="file" accept=".csv,.tsv,.txt" class="mb-3 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 py-1.5 file:text-xs file:font-semibold file:text-emerald-800 hover:file:bg-emerald-100">
 
         <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="rows">Recipient list</label>
         <textarea id="rows" required rows="6" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm leading-6" placeholder="Asha Patel, 98765 43210, 12500&#10;Rohan Shah, +91 99887 66554&#10;Meera Nair, 98111 22334, ₹8,500"></textarea>
@@ -93,12 +96,24 @@
             </select>
           </label>
           <label class="block text-xs font-semibold text-slate-700">
-            Template name (optional)
-            <input id="templateName" placeholder="rupeeq_payment_reminder" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
+            Pre-defined template
+            <select id="templatePreset" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
+              <option value="rupeeq_payment_reminder">Payment reminder (Utility)</option>
+              <option value="rupeeq_service_notice">Service notice (Blank amount)</option>
+              <option value="rupeeq_bank_due">Banking EMI / statement due</option>
+              <option value="rupeeq_clinic_visit">Healthcare follow-up / bill</option>
+              <option value="rupeeq_invoice_due">Accounting invoice reminder</option>
+              <option value="rupeeq_dispatch_alert">Manufacturing dispatch / ledger</option>
+              <option value="custom">Custom template name…</option>
+            </select>
           </label>
           <label class="block text-xs font-semibold text-slate-700">
             Language code
             <input id="templateLang" value="en" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
+          </label>
+          <label id="customTemplateWrap" class="hidden block text-xs font-semibold text-slate-700 sm:col-span-2">
+            Custom template name
+            <input id="templateName" placeholder="rupeeq_payment_reminder" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
           </label>
           <label class="block text-xs font-semibold text-slate-700">
             Your WhatsApp number
@@ -110,9 +125,34 @@
           </label>
         </div>
 
-        <button id="sendButton" type="submit" class="mt-5 w-full rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm px-4 py-3 disabled:opacity-60">
-          Queue WhatsApp batch <span aria-hidden="true">→</span>
-        </button>
+        <div class="grid sm:grid-cols-2 gap-2.5 mt-5">
+          <button id="previewButton" type="button" class="w-full rounded-lg border border-emerald-800 text-emerald-900 hover:bg-emerald-50 font-semibold text-sm px-4 py-3 disabled:opacity-60">
+            Preview list
+          </button>
+          <button id="sendButton" type="submit" class="w-full rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm px-4 py-3 disabled:opacity-60">
+            Send bulk WhatsApp <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <div id="previewBox" class="hidden mt-4 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div id="previewMeta" class="text-xs font-semibold text-emerald-950"></div>
+            <button id="clearPreview" type="button" class="text-[11px] text-slate-500 hover:text-slate-800">Hide</button>
+          </div>
+          <div id="previewErrors" class="hidden mb-2 rounded bg-amber-50 text-amber-900 px-2.5 py-1.5 text-[11px]"></div>
+          <div class="max-h-44 overflow-y-auto rounded border border-emerald-100 bg-white">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-[10px] uppercase text-slate-400">
+                <tr>
+                  <th class="px-2.5 py-2">Name</th>
+                  <th class="px-2.5 py-2">Phone</th>
+                  <th class="px-2.5 py-2">Amount / Kind</th>
+                </tr>
+              </thead>
+              <tbody id="previewRows" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
       </form>
 
       <section class="card p-5 sm:p-6 min-h-64">
@@ -183,7 +223,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  let currentBatch = null, filter = 'ALL', rows = [];
+  let currentBatch = null, filter = 'ALL', rows = [], previewConfirmed = false;
 
   const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -199,6 +239,12 @@
     VERIFIED_PAID: 'Verified paid',
     FAILED: 'Failed'
   })[s] || s;
+
+  function selectedTemplateName() {
+    const preset = $('#templatePreset')?.value;
+    if (preset === 'custom') return ($('#templateName')?.value || '').trim();
+    return preset || '';
+  }
 
   function message(text, kind = 'ok') {
     const el = $('#message');
@@ -274,13 +320,87 @@
     }
   }
 
+  function buildPayload() {
+    return {
+      text: $('#rows').value,
+      submitter_phone: $('#submitter').value,
+      upi_id: $('#upiId').value,
+      frequency: $('#frequency').value,
+      industry: $('#industry').value,
+      template_name: selectedTemplateName(),
+      template_language: $('#templateLang').value
+    };
+  }
+
+  async function runPreview() {
+    const btn = $('#previewButton');
+    btn.disabled = true;
+    $('#message')?.classList.add('hidden');
+    try {
+      const res = await fetch('/api/batches/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildPayload())
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : (data.detail?.message || 'Preview failed'));
+
+      const totalAmt = Number(data.total_amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      $('#previewMeta').textContent = `${data.total_count} valid (${data.payment_count} payment, ${data.service_count} service) · ₹${totalAmt}`;
+
+      const errs = data.errors || [];
+      const errEl = $('#previewErrors');
+      if (errs.length) {
+        errEl.textContent = `Skipped: ${errs.join(' | ')}`;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+
+      $('#previewRows').innerHTML = (data.rows || []).map(r => `
+        <tr>
+          <td class="px-2.5 py-1.5 font-medium">${escapeHtml(r.name)}</td>
+          <td class="px-2.5 py-1.5 text-slate-500">+${escapeHtml(r.phone_e164)}</td>
+          <td class="px-2.5 py-1.5">${r.amount == null ? '<span class="text-slate-400">Service</span>' : `₹${Number(r.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}</td>
+        </tr>
+      `).join('');
+
+      $('#previewBox').classList.remove('hidden');
+      previewConfirmed = true;
+    } catch (err) {
+      message(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   const modeBadge = $('#modeBadge');
   if (modeBadge) {
     modeBadge.textContent = modeBadge.dataset.mock === '1' ? 'Mock send enabled' : 'Live send enabled';
   }
 
+  $('#templatePreset')?.addEventListener('change', e => {
+    $('#customTemplateWrap')?.classList.toggle('hidden', e.target.value !== 'custom');
+  });
+
+  $('#fileInput')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $('#rows').value = await file.text();
+    previewConfirmed = false;
+    await runPreview();
+  });
+
+  $('#rows')?.addEventListener('input', () => { previewConfirmed = false; });
+  $('#previewButton')?.addEventListener('click', runPreview);
+  $('#clearPreview')?.addEventListener('click', () => $('#previewBox')?.classList.add('hidden'));
+
   $('#uploadForm')?.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!previewConfirmed) {
+      await runPreview();
+      return;
+    }
     const btn = $('#sendButton');
     btn.disabled = true;
     btn.textContent = 'Queueing…';
@@ -289,19 +409,13 @@
       const res = await fetch('/api/batches/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: $('#rows').value,
-          submitter_phone: $('#submitter').value,
-          upi_id: $('#upiId').value,
-          frequency: $('#frequency').value,
-          industry: $('#industry').value,
-          template_name: $('#templateName').value,
-          template_language: $('#templateLang').value
-        })
+        body: JSON.stringify(buildPayload())
       });
       const data = await res.json();
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : (data.detail?.message || 'Upload failed'));
       currentBatch = data.batch_id;
+      previewConfirmed = false;
+      $('#previewBox')?.classList.add('hidden');
       $('#emptyState')?.classList.add('hidden');
       message(`Batch #${data.batch_id} queued (${data.queued} recipients${data.errors?.length ? `, ${data.errors.length} skipped` : ''}).`);
       await loadBatches(currentBatch);
@@ -310,7 +424,7 @@
       message(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.innerHTML = 'Queue WhatsApp batch <span aria-hidden="true">→</span>';
+      btn.innerHTML = 'Send bulk WhatsApp <span aria-hidden="true">→</span>';
     }
   });
 

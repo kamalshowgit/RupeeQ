@@ -300,6 +300,10 @@ def row_dict(row: sqlite3.Row) -> dict:
     return {key: row[key] for key in row.keys()}
 
 
+class PreviewRequest(BaseModel):
+    text: str
+
+
 class Upload(BaseModel):
     text: str
     submitter_phone: str
@@ -357,7 +361,7 @@ async def meta_login(request: Request):
         "redirect_uri": meta_redirect_uri(),
         "state": state,
         "response_type": "code",
-        "scope": "public_profile,email",
+        "scope": "public_profile",
     }
     return Response(
         status_code=303,
@@ -404,6 +408,24 @@ async def meta_callback(request: Request):
 async def logout(request: Request):
     request.session.clear()
     return {"ok": True}
+
+
+@app.post("/api/batches/preview")
+async def preview_batch(data: PreviewRequest, user=Depends(current_user)):
+    if len(data.text) > 500_000:
+        raise HTTPException(413, "Upload is too large")
+    rows, errors = parse_rows(data.text)
+    if not rows:
+        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
+    total_amount = sum(r["amount"] for r in rows if r["amount"] is not None)
+    return {
+        "total_count": len(rows),
+        "payment_count": sum(1 for r in rows if r["message_kind"] == "payment"),
+        "service_count": sum(1 for r in rows if r["message_kind"] == "service"),
+        "total_amount": total_amount,
+        "rows": rows,
+        "errors": errors,
+    }
 
 
 @app.post("/api/batches/upload")
