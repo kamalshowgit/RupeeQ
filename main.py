@@ -396,29 +396,14 @@ async def home(request: Request):
     )
 
 @app.get("/privacy-policy", response_class=HTMLResponse)
-async def privacy_policy_page(request: Request):
-    return TEMPLATES.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={
-            "mock_whatsapp": MOCK_WHATSAPP,
-            "user": request.session.get("user"),
-            "auth_error": request.query_params.get("auth"),
-        },
-    )
+async def privacy_policy_page():
+    return (ROOT / "templates" / "privacy-policy.html").read_text(encoding="utf-8")
 
 
 @app.get("/terms-of-service", response_class=HTMLResponse)
-async def terms_of_service_page(request: Request):
-    return TEMPLATES.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={
-            "mock_whatsapp": MOCK_WHATSAPP,
-            "user": request.session.get("user"),
-            "auth_error": request.query_params.get("auth"),
-        },
-    )
+async def terms_of_service_page():
+    return (ROOT / "templates" / "terms-of-service.html").read_text(encoding="utf-8")
+
 
 @app.get("/healthz")
 async def health():
