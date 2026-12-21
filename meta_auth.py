@@ -9,32 +9,36 @@ from fastapi.responses import RedirectResponse
 router = APIRouter(prefix="/auth/meta", tags=["meta-auth"])
 
 META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
-META_APP_ID = os.environ["META_APP_ID"]
-META_APP_SECRET = os.environ["META_APP_SECRET"]
-META_REDIRECT_URI = os.environ["META_REDIRECT_URI"]  # Must match Meta Dashboard exact URL
-META_CONFIG_ID = os.getenv("META_CONFIG_ID", "").strip()  # Required for Facebook Login for Business configs
-
-# Supported WhatsApp / Business scopes (avoid requesting unapproved 'email' in login)
+META_CONFIG_ID = os.getenv("META_CONFIG_ID", "").strip()
 DEFAULT_SCOPES = "public_profile,whatsapp_business_management,whatsapp_business_messaging"
+STATE_SESSION_KEY = "meta_oauth_state"
 
-# Fallback in-memory state store for quick dev testing; prefer request.session or Redis/DB
-OAUTH_STATES: dict[str, bool] = {}
+
+def _meta_credentials() -> tuple[str, str, str]:
+    app_id = os.getenv("META_APP_ID", "").strip()
+    app_secret = os.getenv("META_APP_SECRET", "").strip()
+    redirect_uri = os.getenv("META_REDIRECT_URI", "").strip()
+    if not app_id or not app_secret or not redirect_uri:
+        raise RuntimeError("META_APP_ID, META_APP_SECRET, and META_REDIRECT_URI must be set")
+    return app_id, app_secret, redirect_uri
 
 
 @router.get("/start")
 async def meta_login_start(request: Request):
+    try:
+        app_id, _, redirect_uri = _meta_credentials()
+    except RuntimeError:
+        return RedirectResponse(url="/?auth=unconfigured", status_code=303)
+
     state = secrets.token_urlsafe(24)
-    OAUTH_STATES[state] = True
-    request.session["meta_oauth_state"] = state
+    request.session[STATE_SESSION_KEY] = state
 
     params = {
-        "client_id": META_APP_ID,
-        "redirect_uri": META_REDIRECT_URI,
+        "client_id": app_id,
+        "redirect_uri": redirect_uri,
         "response_type": "code",
         "state": state,
     }
-
-    # Facebook Login for Business uses a Configuration ID (config_id) instead of legacy scope=
     if META_CONFIG_ID:
         params["config_id"] = META_CONFIG_ID
         params["override_default_response_type"] = "true"
@@ -53,57 +57,50 @@ async def meta_login_callback(
     error: str | None = Query(default=None),
     error_description: str | None = Query(default=None),
 ):
+    expected_state = request.session.pop(STATE_SESSION_KEY, None)
+
     if error:
-        request.session.pop("meta_oauth_state", None)
         return RedirectResponse(url="/?auth=cancelled", status_code=303)
 
-    session_state = request.session.pop("meta_oauth_state", None)
-    memory_state_valid = bool(state and OAUTH_STATES.pop(state, None) is not None)
-    session_state_valid = bool(state and session_state and secrets.compare_digest(state, session_state))
-
-    if not code or not (session_state_valid or memory_state_valid):
+    if not code or not state or not expected_state or not secrets.compare_digest(state, expected_state):
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
 
-    token_url = f"https://graph.facebook.com/{META_GRAPH_VERSION}/oauth/access_token"
-    token_params = {
-        "client_id": META_APP_ID,
-        "client_secret": META_APP_SECRET,
-        "redirect_uri": META_REDIRECT_URI,
-        "code": code,
-    }
+    try:
+        app_id, app_secret, redirect_uri = _meta_credentials()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
+    base_url = f"https://graph.facebook.com/{META_GRAPH_VERSION}"
     async with httpx.AsyncClient(timeout=20.0) as client:
-        token_resp = await client.get(token_url, params=token_params)
-        token_data = token_resp.json()
-
-        if token_resp.status_code != 200 or "access_token" not in token_data:
+        token_resp = await client.get(
+            f"{base_url}/oauth/access_token",
+            params={
+                "client_id": app_id,
+                "client_secret": app_secret,
+                "redirect_uri": redirect_uri,
+                "code": code,
+            },
+        )
+        token_data = token_resp.json() if token_resp.content else {}
+        if token_resp.status_code != 200 or not token_data.get("access_token"):
             raise HTTPException(status_code=502, detail={"token_exchange_failed": token_data})
 
         access_token = token_data["access_token"]
-
-        # Request only id and name; email is intentionally omitted until App Review approves it
         me_resp = await client.get(
-            f"https://graph.facebook.com/{META_GRAPH_VERSION}/me",
+            f"{base_url}/me",
             params={"fields": "id,name", "access_token": access_token},
         )
-        me_data = me_resp.json()
-
+        me_data = me_resp.json() if me_resp.content else {}
         if me_resp.status_code != 200 or not me_data.get("id"):
             raise HTTPException(status_code=502, detail={"profile_fetch_failed": me_data})
 
-    user_profile = {
+    request.session.clear()
+    request.session["user"] = {
         "id": str(me_data["id"]),
         "name": me_data.get("name") or "Business owner",
         "email": None,
     }
-
-    request.session.clear()
-    request.session["user"] = {
-        "id": user_profile["id"],
-        "name": user_profile["name"],
-    }
-    request.session["meta_expires_in"] = token_data.get("expires_in")
-    # Persist access_token in an encrypted DB/secret store in production rather than cookies
-    request.session["meta_access_token"] = access_token
-
+    request.session["meta_token_expires_in"] = token_data.get("expires_in")
+    # For live WhatsApp sending, prefer a System User WHATSAPP_ACCESS_TOKEN in env vars
+    # rather than relying on short-lived user session cookies.
     return RedirectResponse(url="/", status_code=303)

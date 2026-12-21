@@ -38,6 +38,16 @@ if not SECRET_KEY:
         raise RuntimeError("APP_SECRET_KEY must be set in production")
     SECRET_KEY = "local-only-change-this-secret"
 
+if ENV == "production":
+    if not os.getenv("META_APP_SECRET"):
+        raise RuntimeError("META_APP_SECRET must be set in production")
+    if not os.getenv("PAYMENT_WEBHOOK_SECRET"):
+        raise RuntimeError("PAYMENT_WEBHOOK_SECRET must be set in production")
+    if not MOCK_WHATSAPP:
+        for req_var in ("WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN"):
+            if not os.getenv(req_var):
+                raise RuntimeError(f"{req_var} must be set when MOCK_WHATSAPP=false")
+
 app = FastAPI(title="RupeeQ", docs_url=None if ENV == "production" else "/docs")
 app.add_middleware(
     SessionMiddleware,
@@ -96,6 +106,7 @@ def init_db() -> None:
                 payment_ref_id TEXT NOT NULL UNIQUE,
                 status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','VERIFIED_PAID','FAILED')),
                 wamid TEXT UNIQUE,
+                last_error TEXT,
                 updated_at TEXT NOT NULL,
                 verified_at TEXT,
                 verification_source TEXT
@@ -124,6 +135,7 @@ def init_db() -> None:
         debtor_cols = {row[1] for row in conn.execute("PRAGMA table_info(debtors)")}
         for col, ddl in (
             ("message_kind", "ALTER TABLE debtors ADD COLUMN message_kind TEXT NOT NULL DEFAULT 'payment'"),
+            ("last_error", "ALTER TABLE debtors ADD COLUMN last_error TEXT"),
             ("verified_at", "ALTER TABLE debtors ADD COLUMN verified_at TEXT"),
             ("verification_source", "ALTER TABLE debtors ADD COLUMN verification_source TEXT"),
         ):
@@ -244,14 +256,30 @@ async def send_template(
             ],
         },
     }
+
+    last_err: Exception | None = None
     async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.post(
-            f"{API_URL}/{phone_id}/messages",
-            headers={"Authorization": f"Bearer {token}"},
-            json=payload,
-        )
-        response.raise_for_status()
-        return response.json()["messages"][0]["id"]
+        for attempt in range(3):
+            try:
+                response = await client.post(
+                    f"{API_URL}/{phone_id}/messages",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json=payload,
+                )
+                if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                if response.is_error:
+                    raise RuntimeError(f"HTTP {response.status_code}: {response.text[:400]}")
+                data = response.json()
+                return data["messages"][0]["id"]
+            except Exception as exc:
+                last_err = exc
+                if attempt < 2 and isinstance(exc, httpx.TransportError):
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+    raise RuntimeError(str(last_err) if last_err else "WhatsApp send failed")
 
 
 async def dispatch_batch(
@@ -263,6 +291,7 @@ async def dispatch_batch(
 ) -> None:
     async def _send_one(ref: str, row: dict) -> None:
         async with SEND_SEMAPHORE:
+            err_msg: str | None = None
             try:
                 wamid = await send_template(
                     to=row["phone_e164"],
@@ -277,11 +306,12 @@ async def dispatch_batch(
                 status = "SERVICE_SENT" if row["message_kind"] == "service" else "SENT"
             except Exception as exc:
                 wamid, status = None, "FAILED"
-                print(f"WhatsApp send failed for {ref} (batch {batch_id}): {exc}")
+                err_msg = str(exc)[:500]
+                print(f"WhatsApp send failed for {ref} (batch {batch_id}): {err_msg}")
             with closing(db()) as conn:
                 conn.execute(
-                    "UPDATE debtors SET wamid=?, status=?, updated_at=? WHERE payment_ref_id=?",
-                    (wamid, status, now(), ref),
+                    "UPDATE debtors SET wamid=?, status=?, last_error=?, updated_at=? WHERE payment_ref_id=?",
+                    (wamid, status, err_msg, now(), ref),
                 )
                 conn.commit()
 
@@ -300,6 +330,35 @@ async def notify_submitter(phone: str, debtor: str, amount: float | None, ref: s
 
 def row_dict(row: sqlite3.Row) -> dict:
     return {key: row[key] for key in row.keys()}
+
+
+def summarize_debtors(debtors: list[dict]) -> dict[str, int]:
+    counts = {
+        "pending": 0,
+        "sent": 0,
+        "delivered": 0,
+        "read": 0,
+        "claimed_paid": 0,
+        "verified_paid": 0,
+        "failed": 0,
+    }
+    for row in debtors:
+        st = row.get("status", "")
+        if st == "PENDING_SEND":
+            counts["pending"] += 1
+        elif st in ("SENT", "SERVICE_SENT"):
+            counts["sent"] += 1
+        elif st == "DELIVERED":
+            counts["delivered"] += 1
+        elif st == "READ":
+            counts["read"] += 1
+        elif st == "CLAIMED_PAID":
+            counts["claimed_paid"] += 1
+        elif st == "VERIFIED_PAID":
+            counts["verified_paid"] += 1
+        elif st == "FAILED":
+            counts["failed"] += 1
+    return counts
 
 
 class PreviewRequest(BaseModel):
@@ -333,7 +392,7 @@ async def home(request: Request):
 async def health():
     with closing(db()) as conn:
         conn.execute("SELECT 1").fetchone()
-    return {"ok": True}
+    return {"ok": True, "mock_whatsapp": MOCK_WHATSAPP, "env": ENV}
 
 
 def current_user(request: Request):
@@ -442,7 +501,8 @@ async def get_batch(batch_id: int, user=Depends(current_user)):
         if not batch:
             raise HTTPException(404, "Batch not found")
         rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch_id,)).fetchall()
-    return {"batch": row_dict(batch), "debtors": [row_dict(row) for row in rows]}
+    debtors = [row_dict(row) for row in rows]
+    return {"batch": row_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
 
 
 @app.get("/api/latest-batch")
@@ -450,9 +510,10 @@ async def latest_batch(user=Depends(current_user)):
     with closing(db()) as conn:
         batch = conn.execute("SELECT * FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 1", (user["id"],)).fetchone()
         if not batch:
-            return {"batch": None, "debtors": []}
+            return {"batch": None, "debtors": [], "summary": summarize_debtors([])}
         rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch["id"],)).fetchall()
-    return {"batch": row_dict(batch), "debtors": [row_dict(row) for row in rows]}
+    debtors = [row_dict(row) for row in rows]
+    return {"batch": row_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
 
 
 @app.post("/api/debtors/{debtor_id}/verify")
@@ -468,7 +529,7 @@ async def manually_verify_payment(debtor_id: int, user=Depends(current_user)):
             return {"ok": True, "status": "VERIFIED_PAID", "duplicate": True}
         ts = now()
         conn.execute(
-            "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='manual', updated_at=? WHERE id=?",
+            "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='manual', last_error=NULL, updated_at=? WHERE id=?",
             (ts, ts, debtor_id),
         )
         conn.commit()
@@ -484,7 +545,7 @@ async def export_batch(batch_id: int, user=Depends(current_user)):
         rows = conn.execute(
             """
             SELECT name, phone_e164, amount, message_kind, frequency, payment_ref_id,
-                   status, wamid, updated_at, verified_at, verification_source
+                   status, wamid, last_error, updated_at, verified_at, verification_source
             FROM debtors WHERE batch_id=? ORDER BY id
             """,
             (batch_id,),
@@ -501,6 +562,7 @@ async def export_batch(batch_id: int, user=Depends(current_user)):
             "Payment ref",
             "Status",
             "WhatsApp message ID",
+            "Last error",
             "Updated at",
             "Verified at",
             "Verification source",
@@ -517,6 +579,7 @@ async def export_batch(batch_id: int, user=Depends(current_user)):
                 row["payment_ref_id"],
                 row["status"],
                 row["wamid"] or "",
+                row["last_error"] or "",
                 row["updated_at"],
                 row["verified_at"] or "",
                 row["verification_source"] or "",
@@ -532,8 +595,11 @@ async def export_batch(batch_id: int, user=Depends(current_user)):
 @app.get("/webhook/whatsapp")
 async def verify_whatsapp_webhook(request: Request):
     query = request.query_params
+    verify_token = os.getenv("WEBHOOK_VERIFY_TOKEN")
+    if ENV == "production" and not verify_token:
+        raise HTTPException(503, "WEBHOOK_VERIFY_TOKEN must be set in production")
     if query.get("hub.mode") == "subscribe" and hmac.compare_digest(
-        query.get("hub.verify_token", ""), os.getenv("WEBHOOK_VERIFY_TOKEN", "rupeeq-dev")
+        query.get("hub.verify_token", ""), verify_token or "rupeeq-dev"
     ):
         return Response(query.get("hub.challenge", ""), media_type="text/plain")
     raise HTTPException(403, "Webhook verification failed")
@@ -542,9 +608,9 @@ async def verify_whatsapp_webhook(request: Request):
 def verify_meta_signature(raw: bytes, signature: str | None) -> None:
     secret = os.getenv("META_APP_SECRET")
     if not secret:
-        if MOCK_WHATSAPP:
+        if MOCK_WHATSAPP and ENV != "production":
             return
-        raise HTTPException(503, "META_APP_SECRET must be configured for live webhook verification")
+        raise HTTPException(503, "META_APP_SECRET must be configured for webhook verification")
     expected = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     if not signature or not hmac.compare_digest(expected, signature):
         raise HTTPException(401, "Invalid Meta webhook signature")
@@ -582,8 +648,16 @@ async def receive_whatsapp_webhook(request: Request, x_hub_signature_256: str | 
                     if not row or row["status"] in ("CLAIMED_PAID", "VERIFIED_PAID"):
                         continue
                     target = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}.get(provider_status)
+                    err_detail = None
+                    if target == "FAILED":
+                        errs = status.get("errors") or []
+                        if errs:
+                            err_detail = json.dumps(errs[0])[:500]
                     if target and (target == "FAILED" or DELIVERY_RANK.get(target, 0) >= DELIVERY_RANK.get(row["status"], 0)):
-                        conn.execute("UPDATE debtors SET status=?, updated_at=? WHERE wamid=?", (target, now(), wamid))
+                        conn.execute(
+                            "UPDATE debtors SET status=?, last_error=COALESCE(?, last_error), updated_at=? WHERE wamid=?",
+                            (target, err_detail, now(), wamid),
+                        )
 
                 for message in value.get("messages", []):
                     event_id = "message:" + str(message.get("id", ""))
@@ -650,7 +724,7 @@ async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Hea
         if row["status"] != "VERIFIED_PAID":
             ts = now()
             conn.execute(
-                "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='gateway', updated_at=? WHERE id=?",
+                "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='gateway', last_error=NULL, updated_at=? WHERE id=?",
                 (ts, ts, row["id"]),
             )
             notify = (row["submitter_phone"], row["name"], row["amount"], ref, row["upi_id"] or "")
