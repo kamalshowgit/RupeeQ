@@ -1,6 +1,7 @@
 """RupeeQ: WhatsApp reminder, service notice, and payment reconciliation service."""
 
 import asyncio
+import base64
 import csv
 import hashlib
 import hmac
@@ -12,7 +13,7 @@ import secrets
 import sqlite3
 import uuid
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -31,6 +32,7 @@ ENV = os.getenv("ENVIRONMENT", "development").lower()
 MOCK_WHATSAPP = os.getenv("MOCK_WHATSAPP", "true").lower() == "true"
 GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
 API_URL = f"https://graph.facebook.com/{GRAPH_VERSION}"
+DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "90"))
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 
 SECRET_KEY = os.getenv("APP_SECRET_KEY")
@@ -81,6 +83,16 @@ def db() -> sqlite3.Connection:
     return conn
 
 
+def purge_expired_data(retention_days: int = DATA_RETENTION_DAYS) -> None:
+    if retention_days <= 0:
+        return
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat(timespec="seconds")
+    with closing(db()) as conn:
+        conn.execute("DELETE FROM batches WHERE created_at < ?", (cutoff,))
+        conn.execute("DELETE FROM webhook_logs WHERE processed_at < ?", (cutoff,))
+        conn.commit()
+
+
 def init_db() -> None:
     with closing(db()) as conn:
         conn.executescript(
@@ -120,6 +132,13 @@ def init_db() -> None:
                 payload_json TEXT NOT NULL,
                 processed_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS deletion_requests (
+                confirmation_code TEXT PRIMARY KEY,
+                owner_meta_id TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'COMPLETED',
+                requested_at TEXT NOT NULL,
+                completed_at TEXT
+            );
             """
         )
         batch_cols = {row[1] for row in conn.execute("PRAGMA table_info(batches)")}
@@ -143,6 +162,7 @@ def init_db() -> None:
             if col not in debtor_cols:
                 conn.execute(ddl)
         conn.commit()
+    purge_expired_data()
 
 
 init_db()
@@ -362,6 +382,41 @@ def summarize_debtors(debtors: list[dict]) -> dict[str, int]:
     return counts
 
 
+def _base64_url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+
+def parse_meta_signed_request(signed_request: str, app_secret: str) -> dict:
+    try:
+        encoded_sig, encoded_payload = signed_request.split(".", 1)
+    except ValueError:
+        raise HTTPException(400, "Malformed signed_request")
+
+    expected_sig = hmac.new(
+        app_secret.encode("utf-8"),
+        encoded_payload.encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    actual_sig = _base64_url_decode(encoded_sig)
+
+    if not hmac.compare_digest(expected_sig, actual_sig):
+        raise HTTPException(401, "Invalid signed_request signature")
+
+    payload = json.loads(_base64_url_decode(encoded_payload).decode("utf-8"))
+    if payload.get("algorithm", "").upper() != "HMAC-SHA256":
+        raise HTTPException(400, "Unsupported signed_request algorithm")
+    return payload
+
+
+def delete_user_data(owner_meta_id: str) -> int:
+    with closing(db()) as conn:
+        cur = conn.execute("DELETE FROM batches WHERE owner_meta_id=?", (owner_meta_id,))
+        deleted_batches = cur.rowcount
+        conn.commit()
+    return deleted_batches
+
+
 class PreviewRequest(BaseModel):
     text: str
 
@@ -376,11 +431,11 @@ class Upload(BaseModel):
     template_language: str = "en"
 
 
-def _load_legal_html() -> str:
-    for candidate in (ROOT / "templates" / "index.html", ROOT / "static" / "index.html"):
-        if candidate.exists():
-            return candidate.read_text(encoding="utf-8")
-    raise HTTPException(404, "Legal page template not found")
+def _render_template_file(filename: str) -> HTMLResponse:
+    path = ROOT / "templates" / filename
+    if not path.exists():
+        raise HTTPException(404, f"{filename} not found")
+    return HTMLResponse(path.read_text(encoding="utf-8"))
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -392,24 +447,124 @@ async def home(request: Request):
             "mock_whatsapp": MOCK_WHATSAPP,
             "user": request.session.get("user"),
             "auth_error": request.query_params.get("auth"),
+            "retention_days": DATA_RETENTION_DAYS,
         },
     )
 
+
 @app.get("/privacy-policy", response_class=HTMLResponse)
 async def privacy_policy_page():
-    return (ROOT / "templates" / "privacy-policy.html").read_text(encoding="utf-8")
+    return _render_template_file("privacy-policy.html")
 
 
 @app.get("/terms-of-service", response_class=HTMLResponse)
 async def terms_of_service_page():
-    return (ROOT / "templates" / "terms-of-service.html").read_text(encoding="utf-8")
+    return _render_template_file("terms-of-service.html")
+
+
+@app.get("/data-deletion", response_class=HTMLResponse)
+async def data_deletion_status(code: str = ""):
+    status_block = ""
+    if code:
+        with closing(db()) as conn:
+            row = conn.execute(
+                "SELECT confirmation_code, status, requested_at, completed_at FROM deletion_requests WHERE confirmation_code=?",
+                (code.strip(),),
+            ).fetchone()
+        if row:
+            status_block = (
+                f"<div style='padding:16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;margin-bottom:20px;'>"
+                f"<strong>Confirmation Code:</strong> {row['confirmation_code']}<br>"
+                f"<strong>Status:</strong> {row['status']}<br>"
+                f"<strong>Requested:</strong> {row['requested_at']}<br>"
+                f"<strong>Completed:</strong> {row['completed_at'] or 'In progress'}</div>"
+            )
+        else:
+            status_block = (
+                "<div style='padding:16px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;margin-bottom:20px;'>"
+                "No deletion request found for that confirmation code.</div>"
+            )
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Deletion — RupeeQ</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; color: #1f2937; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #f9fafb; }}
+    .card {{ background: #fff; padding: 32px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }}
+    h1 {{ margin-top: 0; color: #111827; }}
+    a {{ color: #2563eb; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Data Deletion — RupeeQ</h1>
+    {status_block}
+    <p>You can delete your RupeeQ data (uploaded batches, recipient lists, and payment status logs) in any of these ways:</p>
+    <ul>
+      <li><strong>Via Facebook Settings:</strong> Go to your Facebook profile → <em>Settings &amp; Privacy → Settings → Apps and Websites</em>, remove <strong>RupeeQ</strong>, and click <strong>Send Request</strong> under Removed Apps to trigger automatic deletion.</li>
+      <li><strong>In-App Self-Service:</strong> Sign in to RupeeQ and use the <strong>Delete My Data</strong> option in your account controls.</li>
+      <li><strong>Via Email:</strong> Send a request to <a href="mailto:kamalsoni3839@gmail.com">kamalsoni3839@gmail.com</a> with the subject <strong>"Data Deletion Request — RupeeQ"</strong>.</li>
+    </ul>
+    <p>Standard retention: batch records and webhook logs are retained for up to <strong>{DATA_RETENTION_DAYS} days</strong> (or until deleted earlier by request).</p>
+    <p><a href="/">← Back to RupeeQ</a> · <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-of-service">Terms of Service</a></p>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(html)
+
+
+@app.post("/api/meta/data-deletion")
+async def meta_data_deletion_callback(request: Request):
+    app_secret = os.getenv("META_APP_SECRET")
+    if not app_secret:
+        raise HTTPException(503, "META_APP_SECRET is not configured")
+
+    form = await request.form()
+    signed_request = str(form.get("signed_request", ""))
+    if not signed_request:
+        raise HTTPException(400, "Missing signed_request")
+
+    data = parse_meta_signed_request(signed_request, app_secret)
+    user_id = str(data.get("user_id", "")).strip()
+    if not user_id:
+        raise HTTPException(400, "Missing user_id in signed_request")
+
+    confirmation_code = f"DEL-{secrets.token_hex(6).upper()}"
+    ts = now()
+    delete_user_data(user_id)
+
+    with closing(db()) as conn:
+        conn.execute(
+            """
+            INSERT INTO deletion_requests(confirmation_code, owner_meta_id, status, requested_at, completed_at)
+            VALUES(?, ?, 'COMPLETED', ?, ?)
+            """,
+            (confirmation_code, user_id, ts, ts),
+        )
+        conn.commit()
+
+    base_url = str(request.base_url).rstrip("/")
+    return {
+        "url": f"{base_url}/data-deletion?code={confirmation_code}",
+        "confirmation_code": confirmation_code,
+    }
+
+
+@app.post("/api/account/delete-my-data")
+async def self_service_delete(request: Request, user=Depends(current_user)):
+    deleted_batches = delete_user_data(user["id"])
+    request.session.clear()
+    return {"ok": True, "deleted_batches": deleted_batches}
 
 
 @app.get("/healthz")
 async def health():
     with closing(db()) as conn:
         conn.execute("SELECT 1").fetchone()
-    return {"ok": True, "mock_whatsapp": MOCK_WHATSAPP, "env": ENV}
+    return {"ok": True, "mock_whatsapp": MOCK_WHATSAPP, "env": ENV, "retention_days": DATA_RETENTION_DAYS}
 
 
 def current_user(request: Request):

@@ -1,495 +1,254 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>RupeeQ · Collections & Service Notices</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RupeeQ — WhatsApp Reminders &amp; Reconciliation</title>
   <style>
-    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;background:#f5f7f4;color:#192820}
-    .brand{letter-spacing:-.06em}
-    .brand-mark{background:#216844;color:white;border-radius:9px;width:30px;height:30px;display:inline-grid;place-items:center;font-weight:800}
-    .card{background:white;border:1px solid #e7ebe6;border-radius:12px}
-    .status{border-radius:999px;padding:4px 9px;font-size:11px;font-weight:650;white-space:nowrap}
-    .s-PENDING_SEND,.s-SENT,.s-SERVICE_SENT{color:#8a6834;background:#fff5df}
-    .s-DELIVERED,.s-READ{color:#416c85;background:#edf5fa}
-    .s-CLAIMED_PAID{color:#7959a2;background:#f3edfa}
-    .s-VERIFIED_PAID{color:#32784c;background:#eaf5ec}
-    .s-FAILED{color:#a54e46;background:#fbeeed}
-    textarea{resize:vertical}
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.2rem;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #f0fdfa;
+      color: var(--accent);
+      border: 1px solid #99f6e4;
+      margin-left: 8px;
+    }
+    h1 { font-size: 1.9rem; margin: 14px 0 10px; line-height: 1.2; }
+    .sub { color: var(--muted); margin: 0 0 22px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-danger {
+      background: #fff;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+    }
+    .btn-danger:hover { background: #fef2f2; }
+    .notice {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: #fef2f2;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+      font-size: 0.92rem;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      background: #fcfcfd;
+    }
+    label { display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 6px; }
+    input, textarea, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      background: #fff;
+    }
+    textarea { min-height: 130px; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 12px; }
+    .status-msg { margin-top: 12px; font-size: 0.92rem; color: var(--accent); font-weight: 500; }
+    footer.site-footer {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    footer.site-footer a {
+      color: var(--accent);
+      text-decoration: none;
+      margin: 0 6px;
+    }
+    footer.site-footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-{% if not user %}
-  <main class="min-h-screen max-w-lg mx-auto px-5 grid place-items-center">
-    <section class="card w-full p-7 sm:p-9 text-center">
-      <a class="brand inline-flex items-center gap-2.5 no-underline text-xl font-extrabold text-slate-900" href="/">
-        <span class="brand-mark">₹</span>rupee<span class="text-emerald-600">Q</span>
-      </a>
-      <p class="mt-8 text-xs font-bold tracking-[.13em] uppercase text-emerald-700">WhatsApp reminders & service alerts</p>
-      <h1 class="mt-3 text-3xl font-bold tracking-tight">Your business,<br>ready to reach & collect.</h1>
-      <p class="mt-3 text-sm text-slate-500 leading-6">Sign in with Meta to upload lists, preview templates, send bulk WhatsApp reminders, and reconcile payments.</p>
-      <a href="/auth/meta/start" class="mt-6 flex items-center justify-center gap-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm px-4 py-3">
-        <b class="text-lg">f</b> Continue with Meta <span class="ml-auto">→</span>
-      </a>
-      <p class="mt-3 text-[11px] text-slate-400">Meta keeps your password. RupeeQ never sees it.</p>
-      {% if auth_error %}
-        <p class="mt-4 rounded-lg bg-amber-50 text-amber-800 px-3 py-2 text-xs">
-          {% if auth_error == 'unconfigured' %}
-            Add META_APP_ID and META_APP_SECRET to your server environment to enable sign-in.
-          {% else %}
-            Meta sign-in could not be completed. Please try again.
-          {% endif %}
-              <footer style="margin-top: 28px; padding: 16px 0; text-align: center; font-size: 0.85rem; color: #6b7280; border-top: 1px solid #e5e7eb;">
-              <span>© 2026 RupeeQ</span>
-              <span style="margin: 0 8px;">·</span>
-              <a href="/privacy-policy" style="color: #2563eb; text-decoration: none;">Privacy Policy</a>
-              <span style="margin: 0 8px;">·</span>
-              <a href="/terms-of-service" style="color: #2563eb; text-decoration: none;">Terms of Service</a>
-              <span style="margin: 0 8px;">·</span>
-              <a href="mailto:kamalsoni3839@gmail.com" style="color: #2563eb; text-decoration: none;">kamalsoni3839@gmail.com</a>
-    </footer>
+  <div class="wrap">
+    {% if not user %}
+      <div class="card">
+        <div class="brand">
+          <span>₹ RupeeQ</span>
+          {% if mock_whatsapp %}<span class="badge">Mock Send Enabled</span>{% endif %}
+        </div>
+        <h1>Your business, ready to reach &amp; collect.</h1>
+        <p class="sub">
+          Sign in with Meta to upload lists, preview templates, send bulk WhatsApp reminders, and reconcile payments.
         </p>
-      {% endif %}
-    </section>
-  </main>
-{% else %}
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-9">
-    <header class="flex items-center justify-between mb-8">
-      <a class="brand flex items-center gap-2.5 no-underline text-xl font-extrabold text-slate-900" href="/">
-        <span class="brand-mark">₹</span>rupee<span class="text-emerald-600">Q</span>
-      </a>
-      <div class="text-xs text-slate-500 hidden sm:block">WhatsApp reminders & service reconciliation</div>
-      <div class="flex items-center gap-3">
-        <span class="rounded-full {{ 'bg-amber-50 border-amber-100 text-amber-800' if mock_whatsapp else 'bg-emerald-50 border-emerald-100 text-emerald-800' }} border text-xs font-semibold px-3 py-1.5">
-          {{ "WhatsApp dry run" if mock_whatsapp else "WhatsApp live" }}
-        </span>
-        <span class="hidden sm:inline text-xs text-slate-500">{{ user.name }}</span>
-        <button id="logout" type="button" class="text-xs text-slate-500 hover:text-slate-900">Sign out</button>
+        <a class="btn" href="/auth/meta/start">Continue with Meta →</a>
+        <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Standard retention: {{ retention_days }} days.</p>
+
+        {% if auth_error %}
+          <div class="notice">
+            {% if auth_error == 'unconfigured' %}
+              Add META_APP_ID and META_APP_SECRET to your server environment to enable sign-in.
+            {% else %}
+              Meta sign-in could not be completed. Please try again.
+            {% endif %}
+          </div>
+        {% endif %}
       </div>
-    </header>
-
-    <section class="grid lg:grid-cols-[.95fr_1.05fr] gap-4 mb-6">
-      <form id="uploadForm" class="card p-5 sm:p-6">
-        <div class="flex justify-between items-start gap-3 mb-4">
+    {% else %}
+      <div class="card">
+        <div class="row">
           <div>
-            <h2 class="font-bold text-base">New WhatsApp batch</h2>
-            <p class="text-xs text-slate-500 mt-1">Upload or paste Name, Phone, Amount (blank = service notice)</p>
+            <div class="brand">
+              <span>₹ RupeeQ</span>
+              {% if mock_whatsapp %}<span class="badge">Mock Send</span>{% endif %}
+            </div>
+            <div class="meta-note" style="margin-top:4px;">Signed in as {{ user.name or user.id }}</div>
           </div>
-          <span id="modeBadge" data-mock="{{ '1' if mock_whatsapp else '0' }}" class="text-[10px] rounded bg-amber-50 text-amber-800 px-2 py-1 font-semibold"></span>
-        </div>
-
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="fileInput">Upload CSV / TXT / TSV (optional)</label>
-        <input id="fileInput" type="file" accept=".csv,.tsv,.txt" class="mb-3 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 py-1.5 file:text-xs file:font-semibold file:text-emerald-800 hover:file:bg-emerald-100">
-
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="rows">Recipient list</label>
-        <textarea id="rows" required rows="6" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm leading-6" placeholder="Asha Patel, 98765 43210, 12500&#10;Rohan Shah, +91 99887 66554&#10;Meera Nair, 98111 22334, ₹8,500"></textarea>
-
-        <div class="grid sm:grid-cols-2 gap-3 mt-4">
-          <label class="block text-xs font-semibold text-slate-700">
-            Industry
-            <select id="industry" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
-              <option value="general">General</option>
-              <option value="banking">Banking</option>
-              <option value="healthcare">Healthcare</option>
-              <option value="accounting">Accounting</option>
-              <option value="manufacturing">Manufacturing</option>
-            </select>
-          </label>
-          <label class="block text-xs font-semibold text-slate-700">
-            Cadence
-            <select id="frequency" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
-              <option value="one-time">One-time</option>
-              <option value="monthly">Monthly</option>
-              <option value="6-monthly">Every 6 months</option>
-            </select>
-          </label>
-          <label class="block text-xs font-semibold text-slate-700">
-            Pre-defined template
-            <select id="templatePreset" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
-              <option value="rupeeq_payment_reminder">Payment reminder (Utility)</option>
-              <option value="rupeeq_service_notice">Service notice (Blank amount)</option>
-              <option value="rupeeq_bank_due">Banking EMI / statement due</option>
-              <option value="rupeeq_clinic_visit">Healthcare follow-up / bill</option>
-              <option value="rupeeq_invoice_due">Accounting invoice reminder</option>
-              <option value="rupeeq_dispatch_alert">Manufacturing dispatch / ledger</option>
-              <option value="custom">Custom template name…</option>
-            </select>
-          </label>
-          <label class="block text-xs font-semibold text-slate-700">
-            Language code
-            <input id="templateLang" value="en" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
-          </label>
-          <label id="customTemplateWrap" class="hidden block text-xs font-semibold text-slate-700 sm:col-span-2">
-            Custom template name
-            <input id="templateName" placeholder="rupeeq_payment_reminder" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
-          </label>
-          <label class="block text-xs font-semibold text-slate-700">
-            Your WhatsApp number
-            <input id="submitter" required inputmode="tel" placeholder="98765 43210" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
-          </label>
-          <label class="block text-xs font-semibold text-slate-700">
-            Business UPI ID (optional)
-            <input id="upiId" autocomplete="off" placeholder="business@bank" class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
-          </label>
-        </div>
-
-        <div class="grid sm:grid-cols-2 gap-2.5 mt-5">
-          <button id="previewButton" type="button" class="w-full rounded-lg border border-emerald-800 text-emerald-900 hover:bg-emerald-50 font-semibold text-sm px-4 py-3 disabled:opacity-60">
-            Preview list
-          </button>
-          <button id="sendButton" type="submit" class="w-full rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm px-4 py-3 disabled:opacity-60">
-            Send bulk WhatsApp <span aria-hidden="true">→</span>
-          </button>
-        </div>
-
-        <div id="previewBox" class="hidden mt-4 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div id="previewMeta" class="text-xs font-semibold text-emerald-950"></div>
-            <button id="clearPreview" type="button" class="text-[11px] text-slate-500 hover:text-slate-800">Hide</button>
-          </div>
-          <div id="previewErrors" class="hidden mb-2 rounded bg-amber-50 text-amber-900 px-2.5 py-1.5 text-[11px]"></div>
-          <div class="max-h-44 overflow-y-auto rounded border border-emerald-100 bg-white">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 text-[10px] uppercase text-slate-400">
-                <tr>
-                  <th class="px-2.5 py-2">Name</th>
-                  <th class="px-2.5 py-2">Phone</th>
-                  <th class="px-2.5 py-2">Amount / Kind</th>
-                </tr>
-              </thead>
-              <tbody id="previewRows" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
-        </div>
-      </form>
-
-      <section class="card p-5 sm:p-6 min-h-64">
-        <div class="flex flex-wrap justify-between items-start gap-3">
-          <div>
-            <h2 class="font-bold text-base">Batch summary</h2>
-            <p id="batchMeta" class="text-xs text-slate-500 mt-1">Send a batch to track delivery & payments.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <select id="batchSelect" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"></select>
-            <a id="download" class="hidden text-xs font-semibold text-emerald-700 hover:text-emerald-900" href="#">CSV ↓</a>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-danger" type="button" onclick="deleteMyData()">Delete My Data</button>
+            <button class="btn" style="background:#334155;" type="button" onclick="logoutUser()">Sign Out</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
-          <div class="rounded-lg bg-slate-50 p-3"><div class="text-[10px] uppercase tracking-wide text-slate-400">Recipients</div><div id="countAll" class="text-xl font-bold mt-1">—</div></div>
-          <div class="rounded-lg bg-sky-50/70 p-3"><div class="text-[10px] uppercase tracking-wide text-sky-700">Delivered/Read</div><div id="countReached" class="text-xl font-bold mt-1">—</div></div>
-          <div class="rounded-lg bg-violet-50/70 p-3"><div class="text-[10px] uppercase tracking-wide text-violet-600">Claimed paid</div><div id="countClaimed" class="text-xl font-bold mt-1">—</div></div>
-          <div class="rounded-lg bg-emerald-50/70 p-3"><div class="text-[10px] uppercase tracking-wide text-emerald-700">Verified</div><div id="countVerified" class="text-xl font-bold mt-1">—</div></div>
-        </div>
-
-        <div id="message" class="hidden mt-4 rounded-lg px-3 py-2 text-xs leading-5"></div>
-        <div id="emptyState" class="mt-5 rounded-lg border border-dashed border-slate-200 min-h-36 grid place-items-center text-center p-6">
-          <div>
-            <div class="text-2xl text-emerald-700">↗</div>
-            <div class="font-semibold text-sm mt-2">Your delivery & payment updates will show here</div>
-            <div class="text-xs text-slate-400 mt-1">Refreshes automatically every 5 seconds.</div>
+        <form id="batchForm" onsubmit="submitBatch(event)">
+          <div class="grid">
+            <div>
+              <label for="submitterPhone">Your 10-digit Mobile Number</label>
+              <input id="submitterPhone" name="submitter_phone" placeholder="9876543210" required />
+            </div>
+            <div>
+              <label for="upiId">UPI ID (optional)</label>
+              <input id="upiId" name="upi_id" placeholder="business@bank" />
+            </div>
+            <div>
+              <label for="frequency">Frequency</label>
+              <select id="frequency" name="frequency">
+                <option value="one-time">one-time</option>
+                <option value="monthly">monthly</option>
+                <option value="6-monthly">6-monthly</option>
+              </select>
+            </div>
           </div>
-        </div>
-      </section>
-    </section>
-
-    <section class="card overflow-hidden">
-      <div class="px-4 sm:px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
-        <div>
-          <h2 class="font-bold text-sm">Delivery & Reconciliation</h2>
-          <p id="tableSub" class="text-xs text-slate-500 mt-1">No batch selected</p>
-        </div>
-        <div class="flex gap-1.5 flex-wrap" role="group" aria-label="Filter status">
-          <button type="button" data-filter="ALL" class="filter-btn rounded-md px-2.5 py-1.5 text-[11px] font-semibold bg-emerald-800 text-white">All</button>
-          <button type="button" data-filter="CLAIMED_PAID" class="filter-btn rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100">Claimed paid</button>
-          <button type="button" data-filter="VERIFIED_PAID" class="filter-btn rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100">Verified paid</button>
-          <button type="button" data-filter="FAILED" class="filter-btn rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100">Failed</button>
-        </div>
+          <div style="margin-top:14px;">
+            <label for="recipients">Recipients (one per line: Name, Phone, optional Amount)</label>
+            <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211" required></textarea>
+          </div>
+          <div style="margin-top:14px;">
+            <button class="btn" type="submit">Queue Batch</button>
+          </div>
+          <div id="statusMsg" class="status-msg"></div>
+        </form>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left min-w-[780px]">
-          <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-400">
-            <tr>
-              <th class="px-4 sm:px-5 py-3 font-semibold">Recipient</th>
-              <th class="px-3 py-3 font-semibold">Amount / Type</th>
-              <th class="px-3 py-3 font-semibold">Cadence</th>
-              <th class="px-3 py-3 font-semibold">Ref</th>
-              <th class="px-3 py-3 font-semibold">Status</th>
-              <th class="px-3 py-3 font-semibold">Verified by</th>
-              <th class="px-4 py-3 font-semibold">Action</th>
-            </tr>
-          </thead>
-          <tbody id="debtors" class="divide-y divide-slate-100">
-            <tr><td colspan="7" class="py-10 text-center text-xs text-slate-400">No records yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    {% endif %}
+
+    <footer class="site-footer">
+      <span>© 2026 RupeeQ</span>
+      <a href="/privacy-policy">Privacy Policy</a>
+      <a href="/terms-of-service">Terms of Service</a>
+      <a href="/data-deletion">Data Deletion</a>
+      <a href="mailto:kamalsoni3839@gmail.com">kamalsoni3839@gmail.com</a>
+    </footer>
   </div>
-{% endif %}
 
-<script>
-(() => {
-  const $ = s => document.querySelector(s);
-  let currentBatch = null, filter = 'ALL', rows = [], previewConfirmed = false;
-
-  const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-
-  const displayStatus = s => ({
-    PENDING_SEND: 'Queued',
-    SENT: 'Sent',
-    SERVICE_SENT: 'Service sent',
-    DELIVERED: 'Delivered',
-    READ: 'Read',
-    CLAIMED_PAID: 'Claimed paid',
-    VERIFIED_PAID: 'Verified paid',
-    FAILED: 'Failed'
-  })[s] || s;
-
-  function selectedTemplateName() {
-    const preset = $('#templatePreset')?.value;
-    if (preset === 'custom') return ($('#templateName')?.value || '').trim();
-    return preset || '';
-  }
-
-  function message(text, kind = 'ok') {
-    const el = $('#message');
-    if (!el) return;
-    el.textContent = text;
-    el.className = 'mt-4 rounded-lg px-3 py-2 text-xs leading-5 ' +
-      (kind === 'error' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-800');
-  }
-
-  function render() {
-    const debtorsEl = $('#debtors');
-    if (!debtorsEl) return;
-    const visible = rows.filter(r => filter === 'ALL' || r.status === filter);
-    $('#emptyState')?.classList.toggle('hidden', rows.length > 0);
-
-    debtorsEl.innerHTML = visible.length
-      ? visible.map(r => {
-          const amt = r.amount == null
-            ? '<span class="text-slate-400">Service notice</span>'
-            : `₹${Number(r.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-          const action = r.message_kind === 'service'
-            ? '<span class="text-[11px] text-slate-400">N/A</span>'
-            : (r.status === 'VERIFIED_PAID'
-                ? '<span class="text-[11px] text-emerald-700 font-semibold">Confirmed</span>'
-                : `<button type="button" data-verify="${escapeHtml(r.id)}" class="rounded-md border border-emerald-200 px-2 py-1 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-50">Mark verified</button>`);
-          return `<tr>
-            <td class="px-4 sm:px-5 py-3"><div class="font-semibold text-xs">${escapeHtml(r.name)}</div><div class="text-[11px] text-slate-400 mt-1">+${escapeHtml(r.phone_e164)}</div></td>
-            <td class="px-3 py-3 text-xs font-semibold">${amt}</td>
-            <td class="px-3 py-3 text-xs text-slate-500">${escapeHtml(r.frequency)}</td>
-            <td class="px-3 py-3 text-[11px] font-mono text-slate-500">${escapeHtml(r.payment_ref_id)}</td>
-            <td class="px-3 py-3"><span class="status s-${escapeHtml(r.status)}">${escapeHtml(displayStatus(r.status))}</span></td>
-            <td class="px-3 py-3 text-[11px] text-slate-500">${escapeHtml(r.verification_source || '—')}</td>
-            <td class="px-4 py-3">${action}</td>
-          </tr>`;
-        }).join('')
-      : '<tr><td colspan="7" class="py-9 text-center text-xs text-slate-400">No records in this status.</td></tr>';
-
-    $('#countAll').textContent = rows.length;
-    $('#countReached').textContent = rows.filter(r => r.status === 'DELIVERED' || r.status === 'READ').length;
-    $('#countClaimed').textContent = rows.filter(r => r.status === 'CLAIMED_PAID').length;
-    $('#countVerified').textContent = rows.filter(r => r.status === 'VERIFIED_PAID').length;
-  }
-
-  async function loadBatches(selectedId = null) {
-    const sel = $('#batchSelect');
-    if (!sel) return;
-    const res = await fetch('/api/batches');
-    if (!res.ok) return;
-    const data = await res.json();
-    const batches = data.batches || [];
-    sel.innerHTML = batches.map(b => `<option value="${b.id}">#${b.id} · ${escapeHtml(b.industry)} (${b.total_count})</option>`).join('');
-    if (selectedId) sel.value = String(selectedId);
-    else if (currentBatch) sel.value = String(currentBatch);
-  }
-
-  async function refresh() {
-    if (!currentBatch) return;
-    try {
-      const res = await fetch(`/api/batches/${currentBatch}`);
-      if (!res.ok) return;
+  <script>
+    async function submitBatch(e) {
+      e.preventDefault();
+      const statusEl = document.getElementById("statusMsg");
+      statusEl.textContent = "Queueing batch...";
+      const payload = {
+        submitter_phone: document.getElementById("submitterPhone").value.trim(),
+        upi_id: document.getElementById("upiId").value.trim(),
+        frequency: document.getElementById("frequency").value,
+        text: document.getElementById("recipients").value
+      };
+      const res = await fetch("/api/batches/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
       const data = await res.json();
-      rows = data.debtors || [];
-      $('#batchMeta').textContent = `Batch #${data.batch.id} · ${data.batch.industry} · ${data.batch.template_name || 'default template'}`;
-      $('#tableSub').textContent = `Batch #${currentBatch} · ${rows.length} recipient${rows.length === 1 ? '' : 's'}`;
-      const dl = $('#download');
-      if (dl) {
-        dl.href = `/api/batches/${currentBatch}/export`;
-        dl.classList.remove('hidden');
+      if (!res.ok) {
+        statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
+        return;
       }
-      render();
-    } catch (e) {
-      console.error(e);
+      statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients).`;
     }
-  }
 
-  function buildPayload() {
-    return {
-      text: $('#rows').value,
-      submitter_phone: $('#submitter').value,
-      upi_id: $('#upiId').value,
-      frequency: $('#frequency').value,
-      industry: $('#industry').value,
-      template_name: selectedTemplateName(),
-      template_language: $('#templateLang').value
-    };
-  }
-
-  async function runPreview() {
-    const btn = $('#previewButton');
-    btn.disabled = true;
-    $('#message')?.classList.add('hidden');
-    try {
-      const res = await fetch('/api/batches/preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPayload())
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : (data.detail?.message || 'Preview failed'));
-
-      const totalAmt = Number(data.total_amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-      $('#previewMeta').textContent = `${data.total_count} valid (${data.payment_count} payment, ${data.service_count} service) · ₹${totalAmt}`;
-
-      const errs = data.errors || [];
-      const errEl = $('#previewErrors');
-      if (errs.length) {
-        errEl.textContent = `Skipped: ${errs.join(' | ')}`;
-        errEl.classList.remove('hidden');
-      } else {
-        errEl.classList.add('hidden');
+    async function deleteMyData() {
+      if (!confirm("Delete all your RupeeQ batches, recipient records, and sign you out?")) return;
+      const res = await fetch("/api/account/delete-my-data", { method: "POST" });
+      if (res.ok) {
+        window.location.href = "/data-deletion";
       }
-
-      $('#previewRows').innerHTML = (data.rows || []).map(r => `
-        <tr>
-          <td class="px-2.5 py-1.5 font-medium">${escapeHtml(r.name)}</td>
-          <td class="px-2.5 py-1.5 text-slate-500">+${escapeHtml(r.phone_e164)}</td>
-          <td class="px-2.5 py-1.5">${r.amount == null ? '<span class="text-slate-400">Service</span>' : `₹${Number(r.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}</td>
-        </tr>
-      `).join('');
-
-      $('#previewBox').classList.remove('hidden');
-      previewConfirmed = true;
-    } catch (err) {
-      message(err.message, 'error');
-    } finally {
-      btn.disabled = false;
     }
-  }
 
-  const modeBadge = $('#modeBadge');
-  if (modeBadge) {
-    modeBadge.textContent = modeBadge.dataset.mock === '1' ? 'Mock send enabled' : 'Live send enabled';
-  }
-
-  $('#templatePreset')?.addEventListener('change', e => {
-    $('#customTemplateWrap')?.classList.toggle('hidden', e.target.value !== 'custom');
-  });
-
-  $('#fileInput')?.addEventListener('change', async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    $('#rows').value = await file.text();
-    previewConfirmed = false;
-    await runPreview();
-  });
-
-  $('#rows')?.addEventListener('input', () => { previewConfirmed = false; });
-  $('#previewButton')?.addEventListener('click', runPreview);
-  $('#clearPreview')?.addEventListener('click', () => $('#previewBox')?.classList.add('hidden'));
-
-  $('#uploadForm')?.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (!previewConfirmed) {
-      await runPreview();
-      return;
+    async function logoutUser() {
+      await fetch("/auth/logout", { method: "POST" });
+      window.location.reload();
     }
-    const btn = $('#sendButton');
-    btn.disabled = true;
-    btn.textContent = 'Queueing…';
-    $('#message')?.classList.add('hidden');
-    try {
-      const res = await fetch('/api/batches/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPayload())
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : (data.detail?.message || 'Upload failed'));
-      currentBatch = data.batch_id;
-      previewConfirmed = false;
-      $('#previewBox')?.classList.add('hidden');
-      $('#emptyState')?.classList.add('hidden');
-      message(`Batch #${data.batch_id} queued (${data.queued} recipients${data.errors?.length ? `, ${data.errors.length} skipped` : ''}).`);
-      await loadBatches(currentBatch);
-      await refresh();
-    } catch (err) {
-      message(err.message, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = 'Send bulk WhatsApp <span aria-hidden="true">→</span>';
-    }
-  });
-
-  $('#batchSelect')?.addEventListener('change', async e => {
-    currentBatch = Number(e.target.value) || null;
-    await refresh();
-  });
-
-  $('#debtors')?.addEventListener('click', async e => {
-    const button = e.target.closest('[data-verify]');
-    if (!button) return;
-    if (!confirm('Confirm this payment matches your bank/UPI records?')) return;
-    button.disabled = true;
-    try {
-      const res = await fetch(`/api/debtors/${encodeURIComponent(button.dataset.verify)}/verify`, { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Could not verify payment');
-      await refresh();
-    } catch (err) {
-      message(err.message, 'error');
-    } finally {
-      button.disabled = false;
-    }
-  });
-
-  document.querySelectorAll('.filter-btn').forEach(b => {
-    b.addEventListener('click', () => {
-      filter = b.dataset.filter;
-      document.querySelectorAll('.filter-btn').forEach(x => {
-        x.className = 'filter-btn rounded-md px-2.5 py-1.5 text-[11px] font-semibold ' +
-          (x === b ? 'bg-emerald-800 text-white' : 'text-slate-600 bg-slate-100');
-      });
-      render();
-    });
-  });
-
-  const logout = $('#logout');
-  if (logout) {
-    logout.addEventListener('click', async () => {
-      await fetch('/auth/logout', { method: 'POST' });
-      location.assign('/');
-    });
-    setInterval(refresh, 5000);
-    fetch('/api/latest-batch')
-      .then(r => (r.ok ? r.json() : null))
-      .then(async d => {
-        if (d?.batch) {
-          currentBatch = d.batch.id;
-          rows = d.debtors || [];
-          $('#emptyState')?.classList.add('hidden');
-          await loadBatches(currentBatch);
-          refresh();
-        }
-      });
-  }
-})();
-</script>
+  </script>
 </body>
 </html>
