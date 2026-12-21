@@ -409,7 +409,7 @@ async def upload(data: Upload, background_tasks: BackgroundTasks, user=Depends(c
             conn.execute(
                 """
                 INSERT INTO debtors(batch_id,name,phone_e164,amount,message_kind,frequency,payment_ref_id,status,updated_at)
-                VALUES(?,?,?,?,?,?,'PENDING_SEND',?)
+                VALUES(?,?,?,?,?,?,?,'PENDING_SEND',?)
                 """,
                 (batch_id, row["name"], row["phone_e164"], row["amount"], row["message_kind"], data.frequency, ref, ts),
             )
