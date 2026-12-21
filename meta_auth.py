@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 
 router = APIRouter(prefix="/auth/meta", tags=["meta-auth"])
 
-META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v22.0")
+META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
 META_APP_ID = os.environ["META_APP_ID"]
 META_APP_SECRET = os.environ["META_APP_SECRET"]
 META_REDIRECT_URI = os.environ["META_REDIRECT_URI"]  # Must match Meta Dashboard exact URL
@@ -17,14 +17,15 @@ META_CONFIG_ID = os.getenv("META_CONFIG_ID", "").strip()  # Required for Faceboo
 # Supported WhatsApp / Business scopes (avoid requesting unapproved 'email' in login)
 DEFAULT_SCOPES = "public_profile,whatsapp_business_management,whatsapp_business_messaging"
 
-# In-memory state store for quick dev testing; move to Redis/DB for multi-worker Render deploys
+# Fallback in-memory state store for quick dev testing; prefer request.session or Redis/DB
 OAUTH_STATES: dict[str, bool] = {}
 
 
 @router.get("/start")
-async def meta_login_start():
+async def meta_login_start(request: Request):
     state = secrets.token_urlsafe(24)
     OAUTH_STATES[state] = True
+    request.session["meta_oauth_state"] = state
 
     params = {
         "client_id": META_APP_ID,
@@ -53,12 +54,14 @@ async def meta_login_callback(
     error_description: str | None = Query(default=None),
 ):
     if error:
-        raise HTTPException(
-            status_code=400,
-            detail={"meta_error": error, "description": error_description},
-        )
+        request.session.pop("meta_oauth_state", None)
+        return RedirectResponse(url="/?auth=cancelled", status_code=303)
 
-    if not code or not state or OAUTH_STATES.pop(state, None) is None:
+    session_state = request.session.pop("meta_oauth_state", None)
+    memory_state_valid = bool(state and OAUTH_STATES.pop(state, None) is not None)
+    session_state_valid = bool(state and session_state and secrets.compare_digest(state, session_state))
+
+    if not code or not (session_state_valid or memory_state_valid):
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
 
     token_url = f"https://graph.facebook.com/{META_GRAPH_VERSION}/oauth/access_token"
@@ -85,18 +88,22 @@ async def meta_login_callback(
         )
         me_data = me_resp.json()
 
-        if me_resp.status_code != 200:
+        if me_resp.status_code != 200 or not me_data.get("id"):
             raise HTTPException(status_code=502, detail={"profile_fetch_failed": me_data})
 
     user_profile = {
-        "meta_user_id": me_data.get("id"),
-        "name": me_data.get("name"),
+        "id": str(me_data["id"]),
+        "name": me_data.get("name") or "Business owner",
         "email": None,
     }
 
-    # Persist user_profile + encrypted access_token in your DB / session here
-    return {
-        "status": "connected",
-        "profile": user_profile,
-        "expires_in": token_data.get("expires_in"),
+    request.session.clear()
+    request.session["user"] = {
+        "id": user_profile["id"],
+        "name": user_profile["name"],
     }
+    request.session["meta_expires_in"] = token_data.get("expires_in")
+    # Persist access_token in an encrypted DB/secret store in production rather than cookies
+    request.session["meta_access_token"] = access_token
+
+    return RedirectResponse(url="/", status_code=303)
