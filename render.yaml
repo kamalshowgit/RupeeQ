@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: rupeeq
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    disk:
+      name: rupeeq-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/rupeeq.db
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_VERIFY_TOKEN
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: MOCK_WHATSAPP
+        value: "true"
+      - key: META_GRAPH_VERSION
+        value: v27.0
+      - key: APP_BASE_URL
+        sync: false
+      - key: META_REDIRECT_URI
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_TEMPLATE_NAME
+        value: rupeeq_payment_reminder
+      - key: WHATSAPP_SERVICE_TEMPLATE_NAME
+        value: rupeeq_service_notice
+      - key: WHATSAPP_NOTIFY_TEMPLATE_NAME
+        value: rupeeq_payment_verified
+      - key: WHATSAPP_TEMPLATE_LANGUAGE
+        value: en

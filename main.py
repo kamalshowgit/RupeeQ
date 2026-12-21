@@ -1,0 +1,699 @@
+"""RupeeQ: WhatsApp reminder, service notice, and payment reconciliation service."""
+import asyncio
+import csv
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import secrets
+import sqlite3
+import uuid
+from contextlib import closing
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from starlette.middleware.sessions import SessionMiddleware
+
+ROOT = Path(__file__).resolve().parent
+DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
+ENV = os.getenv("ENVIRONMENT", "development").lower()
+MOCK_WHATSAPP = os.getenv("MOCK_WHATSAPP", "true").lower() == "true"
+GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
+API_URL = f"https://graph.facebook.com/{GRAPH_VERSION}"
+TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
+
+SECRET_KEY = os.getenv("APP_SECRET_KEY")
+if not SECRET_KEY:
+    if ENV == "production":
+        raise RuntimeError("APP_SECRET_KEY must be set in production")
+    SECRET_KEY = "local-only-change-this-secret"
+
+app = FastAPI(title="RupeeQ", docs_url=None if ENV == "production" else "/docs")
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SECRET_KEY,
+    same_site="lax",
+    https_only=ENV == "production",
+    max_age=43200,
+)
+
+DELIVERY_RANK = {"PENDING_SEND": 0, "SENT": 1, "SERVICE_SENT": 1, "DELIVERED": 2, "READ": 3}
+PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\d)")
+AMOUNT_RE = re.compile(r"(?<!\d)(?:₹\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?!\d)")
+ALLOWED_INDUSTRIES = {"general", "banking", "healthcare", "accounting", "manufacturing"}
+ALLOWED_FREQUENCIES = {"one-time", "monthly", "6-monthly"}
+SEND_SEMAPHORE = asyncio.Semaphore(8)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def db() -> sqlite3.Connection:
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return conn
+
+
+def init_db() -> None:
+    with closing(db()) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS batches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                submitter_phone TEXT NOT NULL,
+                total_count INTEGER NOT NULL,
+                owner_meta_id TEXT,
+                upi_id TEXT,
+                industry TEXT NOT NULL DEFAULT 'general',
+                template_name TEXT,
+                template_language TEXT NOT NULL DEFAULT 'en'
+            );
+            CREATE TABLE IF NOT EXISTS debtors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                phone_e164 TEXT NOT NULL,
+                amount REAL,
+                message_kind TEXT NOT NULL DEFAULT 'payment' CHECK (message_kind IN ('payment','service')),
+                frequency TEXT NOT NULL CHECK (frequency IN ('one-time','monthly','6-monthly')),
+                payment_ref_id TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','VERIFIED_PAID','FAILED')),
+                wamid TEXT UNIQUE,
+                updated_at TEXT NOT NULL,
+                verified_at TEXT,
+                verification_source TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_debtors_batch ON debtors(batch_id);
+            CREATE INDEX IF NOT EXISTS idx_debtors_phone ON debtors(phone_e164);
+            CREATE TABLE IF NOT EXISTS webhook_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT NOT NULL UNIQUE,
+                payload_json TEXT NOT NULL,
+                processed_at TEXT NOT NULL
+            );
+            """
+        )
+        batch_cols = {row[1] for row in conn.execute("PRAGMA table_info(batches)")}
+        for col, ddl in (
+            ("owner_meta_id", "ALTER TABLE batches ADD COLUMN owner_meta_id TEXT"),
+            ("upi_id", "ALTER TABLE batches ADD COLUMN upi_id TEXT"),
+            ("industry", "ALTER TABLE batches ADD COLUMN industry TEXT NOT NULL DEFAULT 'general'"),
+            ("template_name", "ALTER TABLE batches ADD COLUMN template_name TEXT"),
+            ("template_language", "ALTER TABLE batches ADD COLUMN template_language TEXT NOT NULL DEFAULT 'en'"),
+        ):
+            if col not in batch_cols:
+                conn.execute(ddl)
+
+        debtor_cols = {row[1] for row in conn.execute("PRAGMA table_info(debtors)")}
+        for col, ddl in (
+            ("message_kind", "ALTER TABLE debtors ADD COLUMN message_kind TEXT NOT NULL DEFAULT 'payment'"),
+            ("verified_at", "ALTER TABLE debtors ADD COLUMN verified_at TEXT"),
+            ("verification_source", "ALTER TABLE debtors ADD COLUMN verification_source TEXT"),
+        ):
+            if col not in debtor_cols:
+                conn.execute(ddl)
+        conn.commit()
+
+
+init_db()
+
+
+def normalize_phone(raw: str) -> str:
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 10 and digits[0] in "6789":
+        return "91" + digits
+    if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
+        return digits
+    raise ValueError("Use a valid Indian 10-digit mobile number")
+
+
+def parse_rows(text: str):
+    """Accept one recipient per line: Name, Phone, optional Amount (blank => service notice)."""
+    parsed, errors, seen = [], [], set()
+    for line_no, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        phone_match = PHONE_RE.search(line)
+        if not phone_match:
+            if line_no == 1 and re.search(r"name|phone|amount", line, re.I):
+                continue
+            errors.append(f"Line {line_no}: no valid Indian mobile number")
+            continue
+        phone = normalize_phone(phone_match.group(0))
+        remainder = line[: phone_match.start()] + " " + line[phone_match.end() :]
+
+        amount: float | None = None
+        message_kind = "service"
+        amount_match = AMOUNT_RE.search(remainder)
+        if amount_match:
+            try:
+                amount_text = amount_match.group(0).replace("₹", "").replace(",", "").strip()
+                dec = Decimal(amount_text)
+                if not dec.is_finite() or dec <= 0 or dec > Decimal("100000000"):
+                    raise InvalidOperation
+                amount = float(dec)
+                message_kind = "payment"
+            except InvalidOperation:
+                errors.append(f"Line {line_no}: amount must be greater than zero")
+                continue
+            name_part = remainder[: amount_match.start()] + " " + remainder[amount_match.end() :]
+        else:
+            name_part = remainder
+
+        name = re.sub(r"[,;|\t]+", " ", name_part).strip(" -:")
+        name = re.sub(r"\s+", " ", name)
+        if not name:
+            errors.append(f"Line {line_no}: name is required")
+            continue
+        if phone in seen:
+            errors.append(f"Line {line_no}: duplicate phone number in this upload")
+            continue
+        seen.add(phone)
+        parsed.append(
+            {
+                "name": name[:120],
+                "phone_e164": phone,
+                "amount": amount,
+                "message_kind": message_kind,
+            }
+        )
+    return parsed, errors
+
+
+async def send_template(
+    to: str,
+    name: str,
+    amount: float | None,
+    ref: str,
+    upi_id: str,
+    template_name: str | None = None,
+    language: str | None = None,
+    message_kind: str = "payment",
+) -> str:
+    if MOCK_WHATSAPP:
+        return f"wamid.mock.{uuid.uuid4().hex}"
+    phone_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+    token = os.getenv("WHATSAPP_ACCESS_TOKEN")
+    default_template = (
+        os.getenv("WHATSAPP_SERVICE_TEMPLATE_NAME", "rupeeq_service_notice")
+        if message_kind == "service"
+        else os.getenv("WHATSAPP_TEMPLATE_NAME", "rupeeq_payment_reminder")
+    )
+    template = template_name or default_template
+    lang = language or os.getenv("WHATSAPP_TEMPLATE_LANGUAGE", "en")
+    if not all((phone_id, token, template)):
+        raise RuntimeError("WhatsApp Cloud API credentials or template name are missing")
+
+    amount_label = f"₹{amount:,.2f}" if amount is not None else "Service notice"
+    upi_label = upi_id or "N/A"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to,
+        "type": "template",
+        "template": {
+            "name": template,
+            "language": {"code": lang},
+            "components": [
+                {
+                    "type": "body",
+                    "parameters": [
+                        {"type": "text", "text": name},
+                        {"type": "text", "text": amount_label},
+                        {"type": "text", "text": ref},
+                        {"type": "text", "text": upi_label},
+                    ],
+                }
+            ],
+        },
+    }
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            f"{API_URL}/{phone_id}/messages",
+            headers={"Authorization": f"Bearer {token}"},
+            json=payload,
+        )
+        response.raise_for_status()
+        return response.json()["messages"][0]["id"]
+
+
+async def dispatch_batch(
+    batch_id: int,
+    refs: list[tuple[str, dict]],
+    upi_id: str,
+    template_name: str | None,
+    language: str,
+) -> None:
+    async def _send_one(ref: str, row: dict) -> None:
+        async with SEND_SEMAPHORE:
+            try:
+                wamid = await send_template(
+                    to=row["phone_e164"],
+                    name=row["name"],
+                    amount=row["amount"],
+                    ref=ref,
+                    upi_id=upi_id,
+                    template_name=template_name,
+                    language=language,
+                    message_kind=row["message_kind"],
+                )
+                status = "SERVICE_SENT" if row["message_kind"] == "service" else "SENT"
+            except Exception as exc:
+                wamid, status = None, "FAILED"
+                print(f"WhatsApp send failed for {ref} (batch {batch_id}): {exc}")
+            with closing(db()) as conn:
+                conn.execute(
+                    "UPDATE debtors SET wamid=?, status=?, updated_at=? WHERE payment_ref_id=?",
+                    (wamid, status, now(), ref),
+                )
+                conn.commit()
+
+    await asyncio.gather(*(_send_one(ref, row) for ref, row in refs))
+
+
+async def notify_submitter(phone: str, debtor: str, amount: float | None, ref: str, upi_id: str) -> None:
+    try:
+        template = os.getenv("WHATSAPP_NOTIFY_TEMPLATE_NAME")
+        if not template:
+            return
+        await send_template(phone, debtor, amount, ref, upi_id, template_name=template)
+    except Exception as exc:
+        print(f"Submitter notification failed for {ref}: {exc}")
+
+
+def row_dict(row: sqlite3.Row) -> dict:
+    return {key: row[key] for key in row.keys()}
+
+
+class Upload(BaseModel):
+    text: str
+    submitter_phone: str
+    upi_id: str = ""
+    frequency: str = "one-time"
+    industry: str = "general"
+    template_name: str | None = None
+    template_language: str = "en"
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request):
+    return TEMPLATES.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "mock_whatsapp": MOCK_WHATSAPP,
+            "user": request.session.get("user"),
+            "auth_error": request.query_params.get("auth"),
+        },
+    )
+
+
+@app.get("/healthz")
+async def health():
+    with closing(db()) as conn:
+        conn.execute("SELECT 1").fetchone()
+    return {"ok": True}
+
+
+def current_user(request: Request):
+    user = request.session.get("user")
+    if not user:
+        raise HTTPException(401, "Sign in with Meta to continue")
+    return user
+
+
+def meta_redirect_uri() -> str:
+    return os.getenv(
+        "META_REDIRECT_URI",
+        os.getenv("APP_BASE_URL", "http://127.0.0.1:8000") + "/auth/meta/callback",
+    )
+
+
+@app.get("/auth/meta/start")
+async def meta_login(request: Request):
+    app_id = os.getenv("META_APP_ID")
+    if not app_id or not os.getenv("META_APP_SECRET"):
+        return Response(status_code=303, headers={"Location": "/?auth=unconfigured"})
+    state = secrets.token_urlsafe(24)
+    request.session.clear()
+    request.session["meta_oauth_state"] = state
+    params = {
+        "client_id": app_id,
+        "redirect_uri": meta_redirect_uri(),
+        "state": state,
+        "response_type": "code",
+        "scope": "public_profile,email",
+    }
+    return Response(
+        status_code=303,
+        headers={"Location": f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?{urlencode(params)}"},
+    )
+
+
+@app.get("/auth/meta/callback")
+async def meta_callback(request: Request):
+    state = request.query_params.get("state", "")
+    expected = request.session.pop("meta_oauth_state", "")
+    if not expected or not hmac.compare_digest(state, expected):
+        return Response(status_code=303, headers={"Location": "/?auth=state"})
+    code = request.query_params.get("code")
+    if not code or request.query_params.get("error"):
+        return Response(status_code=303, headers={"Location": "/?auth=cancelled"})
+    params = {
+        "client_id": os.getenv("META_APP_ID", ""),
+        "client_secret": os.getenv("META_APP_SECRET", ""),
+        "redirect_uri": meta_redirect_uri(),
+        "code": code,
+    }
+    async with httpx.AsyncClient(timeout=15) as client:
+        token_response = await client.get(f"{API_URL}/oauth/access_token", params=params)
+        if token_response.is_error or not token_response.json().get("access_token"):
+            return Response(status_code=303, headers={"Location": "/?auth=failed"})
+        profile_response = await client.get(
+            f"{API_URL}/me",
+            params={"fields": "id,name,email", "access_token": token_response.json()["access_token"]},
+        )
+        if profile_response.is_error or not profile_response.json().get("id"):
+            return Response(status_code=303, headers={"Location": "/?auth=failed"})
+        profile = profile_response.json()
+    request.session.clear()
+    request.session["user"] = {
+        "id": str(profile["id"]),
+        "name": profile.get("name", "Business owner"),
+        "email": profile.get("email"),
+    }
+    return Response(status_code=303, headers={"Location": "/"})
+
+
+@app.post("/auth/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return {"ok": True}
+
+
+@app.post("/api/batches/upload")
+async def upload(data: Upload, background_tasks: BackgroundTasks, user=Depends(current_user)):
+    if data.frequency not in ALLOWED_FREQUENCIES:
+        raise HTTPException(400, "Invalid reminder frequency")
+    industry = data.industry.lower().strip()
+    if industry not in ALLOWED_INDUSTRIES:
+        raise HTTPException(400, "Invalid industry")
+    if len(data.text) > 500_000:
+        raise HTTPException(413, "Upload is too large")
+    try:
+        submitter = normalize_phone(data.submitter_phone)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    upi_id = data.upi_id.strip()
+    if upi_id and not re.fullmatch(r"[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}", upi_id):
+        raise HTTPException(400, "Enter a valid UPI ID, for example business@bank")
+
+    rows, errors = parse_rows(data.text)
+    if not rows:
+        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
+
+    template_name = (data.template_name or "").strip() or None
+    lang = (data.template_language or "en").strip() or "en"
+
+    with closing(db()) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO batches(created_at,submitter_phone,total_count,owner_meta_id,upi_id,industry,template_name,template_language)
+            VALUES(?,?,?,?,?,?,?,?)
+            """,
+            (now(), submitter, len(rows), user["id"], upi_id, industry, template_name, lang),
+        )
+        batch_id = cur.lastrowid
+        refs: list[tuple[str, dict]] = []
+        ts = now()
+        for row in rows:
+            ref = "RQ-" + secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:12].upper()
+            refs.append((ref, row))
+            conn.execute(
+                """
+                INSERT INTO debtors(batch_id,name,phone_e164,amount,message_kind,frequency,payment_ref_id,status,updated_at)
+                VALUES(?,?,?,?,?,?,'PENDING_SEND',?)
+                """,
+                (batch_id, row["name"], row["phone_e164"], row["amount"], row["message_kind"], data.frequency, ref, ts),
+            )
+        conn.commit()
+
+    background_tasks.add_task(dispatch_batch, batch_id, refs, upi_id, template_name, lang)
+    return {
+        "batch_id": batch_id,
+        "total_count": len(rows),
+        "queued": len(rows),
+        "errors": errors,
+        "mock_whatsapp": MOCK_WHATSAPP,
+    }
+
+
+@app.get("/api/batches")
+async def list_batches(user=Depends(current_user)):
+    with closing(db()) as conn:
+        rows = conn.execute(
+            "SELECT id, created_at, total_count, industry, template_name, submitter_phone FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 20",
+            (user["id"],),
+        ).fetchall()
+    return {"batches": [row_dict(r) for r in rows]}
+
+
+@app.get("/api/batches/{batch_id}")
+async def get_batch(batch_id: int, user=Depends(current_user)):
+    with closing(db()) as conn:
+        batch = conn.execute("SELECT * FROM batches WHERE id=? AND owner_meta_id=?", (batch_id, user["id"])).fetchone()
+        if not batch:
+            raise HTTPException(404, "Batch not found")
+        rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch_id,)).fetchall()
+    return {"batch": row_dict(batch), "debtors": [row_dict(row) for row in rows]}
+
+
+@app.get("/api/latest-batch")
+async def latest_batch(user=Depends(current_user)):
+    with closing(db()) as conn:
+        batch = conn.execute("SELECT * FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 1", (user["id"],)).fetchone()
+        if not batch:
+            return {"batch": None, "debtors": []}
+        rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch["id"],)).fetchall()
+    return {"batch": row_dict(batch), "debtors": [row_dict(row) for row in rows]}
+
+
+@app.post("/api/debtors/{debtor_id}/verify")
+async def manually_verify_payment(debtor_id: int, user=Depends(current_user)):
+    with closing(db()) as conn:
+        row = conn.execute(
+            "SELECT d.id, d.status FROM debtors d JOIN batches b ON b.id=d.batch_id WHERE d.id=? AND b.owner_meta_id=?",
+            (debtor_id, user["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Payment request not found")
+        if row["status"] == "VERIFIED_PAID":
+            return {"ok": True, "status": "VERIFIED_PAID", "duplicate": True}
+        ts = now()
+        conn.execute(
+            "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='manual', updated_at=? WHERE id=?",
+            (ts, ts, debtor_id),
+        )
+        conn.commit()
+    return {"ok": True, "status": "VERIFIED_PAID", "verification_source": "manual"}
+
+
+@app.get("/api/batches/{batch_id}/export")
+async def export_batch(batch_id: int, user=Depends(current_user)):
+    with closing(db()) as conn:
+        batch = conn.execute("SELECT id FROM batches WHERE id=? AND owner_meta_id=?", (batch_id, user["id"])).fetchone()
+        if not batch:
+            raise HTTPException(404, "Batch not found")
+        rows = conn.execute(
+            """
+            SELECT name, phone_e164, amount, message_kind, frequency, payment_ref_id,
+                   status, wamid, updated_at, verified_at, verification_source
+            FROM debtors WHERE batch_id=? ORDER BY id
+            """,
+            (batch_id,),
+        ).fetchall()
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "Name",
+            "Phone",
+            "Amount INR",
+            "Kind",
+            "Frequency",
+            "Payment ref",
+            "Status",
+            "WhatsApp message ID",
+            "Updated at",
+            "Verified at",
+            "Verification source",
+        ]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row["name"],
+                row["phone_e164"],
+                "" if row["amount"] is None else row["amount"],
+                row["message_kind"],
+                row["frequency"],
+                row["payment_ref_id"],
+                row["status"],
+                row["wamid"] or "",
+                row["updated_at"],
+                row["verified_at"] or "",
+                row["verification_source"] or "",
+            ]
+        )
+    return Response(
+        output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="rupeeq-batch-{batch_id}.csv"'},
+    )
+
+
+@app.get("/webhook/whatsapp")
+async def verify_whatsapp_webhook(request: Request):
+    query = request.query_params
+    if query.get("hub.mode") == "subscribe" and hmac.compare_digest(
+        query.get("hub.verify_token", ""), os.getenv("WEBHOOK_VERIFY_TOKEN", "rupeeq-dev")
+    ):
+        return Response(query.get("hub.challenge", ""), media_type="text/plain")
+    raise HTTPException(403, "Webhook verification failed")
+
+
+def verify_meta_signature(raw: bytes, signature: str | None) -> None:
+    secret = os.getenv("META_APP_SECRET")
+    if not secret:
+        if MOCK_WHATSAPP:
+            return
+        raise HTTPException(503, "META_APP_SECRET must be configured for live webhook verification")
+    expected = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(expected, signature):
+        raise HTTPException(401, "Invalid Meta webhook signature")
+
+
+def log_event(conn: sqlite3.Connection, event_id: str, payload) -> bool:
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO webhook_logs(event_id, payload_json, processed_at) VALUES(?,?,?)",
+        (event_id, json.dumps(payload, separators=(",", ":")), now()),
+    )
+    return cur.rowcount == 1
+
+
+@app.post("/webhook/whatsapp")
+async def receive_whatsapp_webhook(request: Request, x_hub_signature_256: str | None = Header(default=None)):
+    raw = await request.body()
+    verify_meta_signature(raw, x_hub_signature_256)
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Invalid JSON")
+
+    with closing(db()) as conn:
+        for entry in payload.get("entry", []):
+            for change in entry.get("changes", []):
+                value = change.get("value", {})
+                for status in value.get("statuses", []):
+                    wamid, provider_status = status.get("id"), status.get("status", "").lower()
+                    if not wamid:
+                        continue
+                    event_id = "status:" + hashlib.sha256(json.dumps(status, sort_keys=True).encode()).hexdigest()
+                    if not log_event(conn, event_id, status):
+                        continue
+                    row = conn.execute("SELECT status FROM debtors WHERE wamid=?", (wamid,)).fetchone()
+                    if not row or row["status"] in ("CLAIMED_PAID", "VERIFIED_PAID"):
+                        continue
+                    target = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}.get(provider_status)
+                    if target and (target == "FAILED" or DELIVERY_RANK.get(target, 0) >= DELIVERY_RANK.get(row["status"], 0)):
+                        conn.execute("UPDATE debtors SET status=?, updated_at=? WHERE wamid=?", (target, now(), wamid))
+
+                for message in value.get("messages", []):
+                    event_id = "message:" + str(message.get("id", ""))
+                    if event_id == "message:":
+                        event_id = "message:" + hashlib.sha256(json.dumps(message, sort_keys=True).encode()).hexdigest()
+                    if not log_event(conn, event_id, message):
+                        continue
+                    text = (
+                        message.get("button", {}).get("text", "")
+                        or message.get("interactive", {}).get("button_reply", {}).get("title", "")
+                        or message.get("text", {}).get("body", "")
+                    )
+                    if "paid" not in text.lower():
+                        continue
+                    source = re.sub(r"\D", "", message.get("from", ""))
+                    context_wamid = message.get("context", {}).get("id")
+                    debtor = None
+                    if context_wamid:
+                        debtor = conn.execute("SELECT id FROM debtors WHERE wamid=? AND phone_e164=?", (context_wamid, source)).fetchone()
+                    if not debtor:
+                        debtor = conn.execute(
+                            "SELECT id FROM debtors WHERE phone_e164=? AND status IN ('SENT','SERVICE_SENT','DELIVERED','READ','FAILED') ORDER BY id DESC LIMIT 1",
+                            (source,),
+                        ).fetchone()
+                    if debtor:
+                        conn.execute(
+                            "UPDATE debtors SET status='CLAIMED_PAID', updated_at=? WHERE id=? AND status!='VERIFIED_PAID'",
+                            (now(), debtor["id"]),
+                        )
+        conn.commit()
+    return {"ok": True}
+
+
+@app.post("/webhook/payment")
+async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Header(default=None)):
+    raw = await request.body()
+    secret = os.getenv("PAYMENT_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(503, "Set PAYMENT_WEBHOOK_SECRET before accepting payment events")
+    expected = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not x_rupeeq_signature or not hmac.compare_digest(expected, x_rupeeq_signature):
+        raise HTTPException(401, "Invalid payment webhook signature")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Invalid JSON")
+
+    ref = str(data.get("payment_ref_id", ""))
+    if not ref or str(data.get("status", "")).lower() not in ("success", "paid", "captured"):
+        raise HTTPException(400, "A successful payment_ref_id is required")
+
+    event_id = "payment:" + str(data.get("event_id") or f"{ref}:{data.get('status')}")
+    notify = None
+    with closing(db()) as conn:
+        if not log_event(conn, event_id, data):
+            return {"ok": True, "duplicate": True}
+        row = conn.execute(
+            "SELECT d.id, d.name, d.amount, d.status, b.submitter_phone, b.upi_id FROM debtors d JOIN batches b ON b.id=d.batch_id WHERE d.payment_ref_id=?",
+            (ref,),
+        ).fetchone()
+        if not row:
+            conn.rollback()
+            raise HTTPException(404, "Payment reference not found")
+        if row["status"] != "VERIFIED_PAID":
+            ts = now()
+            conn.execute(
+                "UPDATE debtors SET status='VERIFIED_PAID', verified_at=?, verification_source='gateway', updated_at=? WHERE id=?",
+                (ts, ts, row["id"]),
+            )
+            notify = (row["submitter_phone"], row["name"], row["amount"], ref, row["upi_id"] or "")
+        conn.commit()
+    if notify:
+        await notify_submitter(*notify)
+    return {"ok": True, "status": "VERIFIED_PAID"}
