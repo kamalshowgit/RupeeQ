@@ -1,4 +1,5 @@
 """RupeeQ: WhatsApp reminder, service notice, and payment reconciliation service."""
+
 import asyncio
 import csv
 import hashlib
@@ -23,17 +24,6 @@ from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
 from meta_auth import router as meta_auth_router
-from fastapi.responses import HTMLResponse
-
-@app.get("/privacy-policy", response_class=HTMLResponse)
-async def privacy_policy_page():
-    with open("static/index.html", encoding="utf-8") as f:
-        return f.read()
-
-@app.get("/terms-of-service", response_class=HTMLResponse)
-async def terms_of_service_page():
-    with open("static/index.html", encoding="utf-8") as f:
-        return f.read()
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
@@ -386,6 +376,13 @@ class Upload(BaseModel):
     template_language: str = "en"
 
 
+def _load_legal_html() -> str:
+    for candidate in (ROOT / "templates" / "index.html", ROOT / "static" / "index.html"):
+        if candidate.exists():
+            return candidate.read_text(encoding="utf-8")
+    raise HTTPException(404, "Legal page template not found")
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     return TEMPLATES.TemplateResponse(
@@ -397,6 +394,16 @@ async def home(request: Request):
             "auth_error": request.query_params.get("auth"),
         },
     )
+
+
+@app.get("/privacy-policy", response_class=HTMLResponse)
+async def privacy_policy_page():
+    return _load_legal_html()
+
+
+@app.get("/terms-of-service", response_class=HTMLResponse)
+async def terms_of_service_page():
+    return _load_legal_html()
 
 
 @app.get("/healthz")
@@ -743,5 +750,3 @@ async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Hea
     if notify:
         await notify_submitter(*notify)
     return {"ok": True, "status": "VERIFIED_PAID"}
-
-
