@@ -734,12 +734,14 @@ async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Hea
     return {"ok": True, "status": "VERIFIED_PAID"}
 
 
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 
-@app.get("/privacy-policy")
-async def privacy_policy():
-    return FileResponse("templates/privacy-policy.html")
+@app.get("/privacy-policy", response_class=HTMLResponse)
+async def privacy_policy_page():
+    with open("static/index.html", encoding="utf-8") as f:
+        return f.read()
 
-@app.get("/terms-of-service")
-async def terms_of_service():
-    return FileResponse("templates/terms-of-service.html")
+@app.get("/terms-of-service", response_class=HTMLResponse)
+async def terms_of_service_page():
+    with open("static/index.html", encoding="utf-8") as f:
+        return f.read()
