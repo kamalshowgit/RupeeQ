@@ -23,6 +23,17 @@ from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
 from meta_auth import router as meta_auth_router
+from fastapi.responses import HTMLResponse
+
+@app.get("/privacy-policy", response_class=HTMLResponse)
+async def privacy_policy_page():
+    with open("static/index.html", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/terms-of-service", response_class=HTMLResponse)
+async def terms_of_service_page():
+    with open("static/index.html", encoding="utf-8") as f:
+        return f.read()
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
@@ -734,14 +745,3 @@ async def payment_webhook(request: Request, x_rupeeq_signature: str | None = Hea
     return {"ok": True, "status": "VERIFIED_PAID"}
 
 
-from fastapi.responses import HTMLResponse
-
-@app.get("/privacy-policy", response_class=HTMLResponse)
-async def privacy_policy_page():
-    with open("static/index.html", encoding="utf-8") as f:
-        return f.read()
-
-@app.get("/terms-of-service", response_class=HTMLResponse)
-async def terms_of_service_page():
-    with open("static/index.html", encoding="utf-8") as f:
-        return f.read()
