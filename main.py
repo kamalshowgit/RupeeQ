@@ -14,7 +14,6 @@ from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from urllib.parse import urlencode
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
@@ -22,6 +21,8 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
+
+from meta_auth import router as meta_auth_router
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
@@ -45,6 +46,7 @@ app.add_middleware(
     https_only=ENV == "production",
     max_age=43200,
 )
+app.include_router(meta_auth_router)
 
 DELIVERY_RANK = {"PENDING_SEND": 0, "SENT": 1, "SERVICE_SENT": 1, "DELIVERED": 2, "READ": 3}
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\d)")
@@ -339,68 +341,6 @@ def current_user(request: Request):
     if not user:
         raise HTTPException(401, "Sign in with Meta to continue")
     return user
-
-
-def meta_redirect_uri() -> str:
-    return os.getenv(
-        "META_REDIRECT_URI",
-        os.getenv("APP_BASE_URL", "http://127.0.0.1:8000") + "/auth/meta/callback",
-    )
-
-
-@app.get("/auth/meta/start")
-async def meta_login(request: Request):
-    app_id = os.getenv("META_APP_ID")
-    if not app_id or not os.getenv("META_APP_SECRET"):
-        return Response(status_code=303, headers={"Location": "/?auth=unconfigured"})
-    state = secrets.token_urlsafe(24)
-    request.session.clear()
-    request.session["meta_oauth_state"] = state
-    params = {
-        "client_id": app_id,
-        "redirect_uri": meta_redirect_uri(),
-        "state": state,
-        "response_type": "code",
-        "scope": "public_profile",
-    }
-    return Response(
-        status_code=303,
-        headers={"Location": f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?{urlencode(params)}"},
-    )
-
-
-@app.get("/auth/meta/callback")
-async def meta_callback(request: Request):
-    state = request.query_params.get("state", "")
-    expected = request.session.pop("meta_oauth_state", "")
-    if not expected or not hmac.compare_digest(state, expected):
-        return Response(status_code=303, headers={"Location": "/?auth=state"})
-    code = request.query_params.get("code")
-    if not code or request.query_params.get("error"):
-        return Response(status_code=303, headers={"Location": "/?auth=cancelled"})
-    params = {
-        "client_id": os.getenv("META_APP_ID", ""),
-        "client_secret": os.getenv("META_APP_SECRET", ""),
-        "redirect_uri": meta_redirect_uri(),
-        "code": code,
-    }
-    async with httpx.AsyncClient(timeout=15) as client:
-        token_response = await client.get(f"{API_URL}/oauth/access_token", params=params)
-        if token_response.is_error or not token_response.json().get("access_token"):
-            return Response(status_code=303, headers={"Location": "/?auth=failed"})
-        profile_response = await client.get(
-            f"{API_URL}/me",
-            params={"fields": "id,name", "access_token": token_response.json()["access_token"]},
-        )
-        if profile_response.is_error or not profile_response.json().get("id"):
-            return Response(status_code=303, headers={"Location": "/?auth=failed"})
-        profile = profile_response.json()
-    request.session.clear()
-    request.session["user"] = {
-        "id": str(profile["id"]),
-        "name": profile.get("name", "Business owner"),
-    }
-    return Response(status_code=303, headers={"Location": "/"})
 
 
 @app.post("/auth/logout")
