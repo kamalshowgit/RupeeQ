@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
@@ -27,6 +28,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from meta_auth import router as meta_auth_router
 
 ROOT = Path(__file__).resolve().parent
+STATIC_DIR = ROOT / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
 ENV = os.getenv("ENVIRONMENT", "development").lower()
 MOCK_WHATSAPP = os.getenv("MOCK_WHATSAPP", "true").lower() == "true"
@@ -59,6 +62,7 @@ app.add_middleware(
     https_only=ENV == "production",
     max_age=43200,
 )
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(meta_auth_router)
 
 DELIVERY_RANK = {"PENDING_SEND": 0, "SENT": 1, "SERVICE_SENT": 1, "DELIVERED": 2, "READ": 3}
@@ -491,6 +495,7 @@ async def data_deletion_status(code: str = ""):
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Data Deletion — RupeeQ</title>
+  <link rel="icon" type="image/png" href="/static/App_Icon.png" />
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; color: #1f2937; max-width: 760px; margin: 40px auto; padding: 0 20px; background: #f9fafb; }}
     .card {{ background: #fff; padding: 32px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }}

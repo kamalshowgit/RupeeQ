@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RupeeQ — WhatsApp Reminders &amp; Reconciliation</title>
+  <link rel="icon" type="image/png" href="/static/App_Icon.png" />
+  <link rel="apple-touch-icon" href="/static/App_Icon.png" />
   <style>
     :root {
       --bg: #f8fafc;
@@ -41,6 +43,13 @@
       gap: 10px;
       font-weight: 700;
       font-size: 1.2rem;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      object-fit: cover;
+      display: block;
     }
     .badge {
       display: inline-block;
@@ -137,7 +146,8 @@
     {% if not user %}
       <div class="card">
         <div class="brand">
-          <span>₹ RupeeQ</span>
+          <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
+          <span>RupeeQ</span>
           {% if mock_whatsapp %}<span class="badge">Mock Send Enabled</span>{% endif %}
         </div>
         <h1>Your business, ready to reach &amp; collect.</h1>
@@ -162,7 +172,8 @@
         <div class="row">
           <div>
             <div class="brand">
-              <span>₹ RupeeQ</span>
+              <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
+              <span>RupeeQ</span>
               {% if mock_whatsapp %}<span class="badge">Mock Send</span>{% endif %}
             </div>
             <div class="meta-note" style="margin-top:4px;">Signed in as {{ user.name or user.id }}</div>
