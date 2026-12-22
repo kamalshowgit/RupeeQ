@@ -331,6 +331,16 @@
               <section class="slide-card">
                 <div class="slide-kicker">Step 2 of 4 · Swipe or click Next</div>
                 <div class="slide-title">Reminder Cadence &amp; WhatsApp Template</div>
+                <div style="margin-bottom:16px;">
+                  <label for="metaTemplateSelect">Approved Meta Templates</label>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="metaTemplateSelect" onchange="applySelectedTemplate()">
+                      <option value="">Loading approved templates...</option>
+                    </select>
+                    <button class="btn btn-secondary" type="button" onclick="loadMetaTemplates()">Reload</button>
+                  </div>
+                  <div id="templatePreview" class="meta-note"></div>
+                </div>
                 <div class="two-col">
                   <div>
                     <label for="frequency">Frequency</label>
@@ -490,6 +500,7 @@
     let dragDeltaX = 0;
     let activeBatchId = null;
     let currentDebtors = [];
+    let loadedTemplates = [];
 
     const STATUS_LABELS = {
       PENDING_SEND: "Queued",
@@ -584,6 +595,53 @@
         dragDeltaX = 0;
       });
     })();
+
+    async function loadMetaTemplates() {
+      const select = document.getElementById("metaTemplateSelect");
+      const preview = document.getElementById("templatePreview");
+      if (!select) return;
+      select.innerHTML = `<option value="">Loading approved templates...</option>`;
+      try {
+        const res = await fetch("/api/whatsapp/templates");
+        if (!res.ok) {
+          select.innerHTML = `<option value="">Could not load templates (enter manually below)</option>`;
+          return;
+        }
+        const data = await res.json();
+        loadedTemplates = data.templates || [];
+        if (!loadedTemplates.length) {
+          select.innerHTML = `<option value="">No approved templates found</option>`;
+          if (preview) preview.textContent = "Create an approved 4-variable Utility template in WhatsApp Manager, then click Reload.";
+          return;
+        }
+        select.innerHTML =
+          `<option value="">-- Select an approved template --</option>` +
+          loadedTemplates.map((t, idx) =>
+            `<option value="${idx}">${escapeHtml(t.name)} (${escapeHtml(t.language)}) · ${t.body_vars} vars · ${escapeHtml(t.category)}</option>`
+          ).join("");
+      } catch {
+        select.innerHTML = `<option value="">Error loading templates</option>`;
+      }
+    }
+
+    function applySelectedTemplate() {
+      const select = document.getElementById("metaTemplateSelect");
+      const preview = document.getElementById("templatePreview");
+      if (!select) return;
+      const idx = select.value;
+      if (idx === "") {
+        if (preview) preview.textContent = "";
+        return;
+      }
+      const t = loadedTemplates[Number(idx)];
+      if (!t) return;
+      document.getElementById("templateName").value = t.name || "";
+      document.getElementById("templateLanguage").value = t.language || "en";
+      if (preview) {
+        const varNote = t.body_vars === 4 ? "Matches 4-var payload" : `Warning: ${t.body_vars} vars (payload sends 4)`;
+        preview.textContent = `${varNote}${t.body_preview ? ` · Preview: ${t.body_preview}` : ""}`;
+      }
+    }
 
     function buildFormData() {
       const fd = new FormData();
@@ -768,7 +826,10 @@
     }
 
     updateDeckUI();
-    if (document.getElementById("trackerBox")) refreshAccountBatches();
+    if (document.getElementById("trackerBox")) {
+      refreshAccountBatches();
+      loadMetaTemplates();
+    }
   </script>
 </body>
 </html>
