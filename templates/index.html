@@ -135,7 +135,7 @@
     }
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
       gap: 10px;
       margin-bottom: 14px;
     }
@@ -157,9 +157,10 @@
       text-align: left;
       padding: 8px 10px;
       border-bottom: 1px solid var(--border);
+      vertical-align: top;
     }
     th { background: #f8fafc; font-weight: 600; }
-    .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
     .err-list { color: var(--danger); font-size: 0.85rem; margin: 10px 0 0; padding-left: 18px; }
     footer.site-footer {
       margin-top: 28px;
@@ -290,6 +291,57 @@
           </div>
           <ul id="previewErrors" class="err-list"></ul>
         </div>
+
+        <div id="trackerBox" class="preview-box" style="display:block;margin-top:24px;">
+          <div class="row" style="margin-bottom:12px;">
+            <div>
+              <strong>Response &amp; Payment Collection</strong>
+              <div id="trackerMeta" class="meta-note" style="margin-top:2px;">Loading latest batch...</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="statusFilter" onchange="renderTrackerRows()" style="width:auto;padding:8px 10px;">
+                <option value="all">All statuses</option>
+                <option value="PENDING_SEND">Queued</option>
+                <option value="SENT">Sent</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="READ">Viewed</option>
+                <option value="CLAIMED_PAID">Paid (Replied)</option>
+                <option value="MARKED_PAID">Paid marked by user</option>
+                <option value="VERIFIED_PAID">Verified paid</option>
+                <option value="FAILED">Failed</option>
+              </select>
+              <button class="btn btn-secondary" type="button" onclick="loadLatestBatch()">Refresh</button>
+              <a id="exportLink" class="btn btn-secondary" href="#" style="display:none;">Export CSV</a>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat"><strong id="cntQueued">0</strong><span>Queued</span></div>
+            <div class="stat"><strong id="cntSent">0</strong><span>Sent</span></div>
+            <div class="stat"><strong id="cntDelivered">0</strong><span>Delivered</span></div>
+            <div class="stat"><strong id="cntViewed">0</strong><span>Viewed</span></div>
+            <div class="stat"><strong id="cntClaimed">0</strong><span>Paid (Reply)</span></div>
+            <div class="stat"><strong id="cntMarked">0</strong><span>Marked by User</span></div>
+            <div class="stat"><strong id="cntVerified">0</strong><span>Verified Paid</span></div>
+            <div class="stat"><strong id="cntFailed">0</strong><span>Failed</span></div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Recipient</th>
+                  <th>Phone</th>
+                  <th>Amount</th>
+                  <th>Ref</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="trackerBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     {% endif %}
 
@@ -303,6 +355,30 @@
   </div>
 
   <script>
+    let currentBatchId = null;
+    let currentDebtors = [];
+
+    const STATUS_LABELS = {
+      PENDING_SEND: "Queued",
+      SENT: "Sent",
+      SERVICE_SENT: "Service Sent",
+      DELIVERED: "Delivered",
+      READ: "Viewed",
+      CLAIMED_PAID: "Paid (User Replied)",
+      MARKED_PAID: "Paid marked by user",
+      VERIFIED_PAID: "Verified paid",
+      FAILED: "Failed"
+    };
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function buildFormData() {
       const fd = new FormData();
       fd.append("submitter_phone", document.getElementById("submitterPhone").value.trim());
@@ -331,14 +407,94 @@
       tbody.innerHTML = (data.rows || []).map((r, i) => `
         <tr>
           <td>${i + 1}</td>
-          <td>${r.name}</td>
-          <td>${r.phone_e164}</td>
-          <td>${r.message_kind}</td>
+          <td>${escapeHtml(r.name)}</td>
+          <td>${escapeHtml(r.phone_e164)}</td>
+          <td>${escapeHtml(r.message_kind)}</td>
           <td>${r.amount == null ? "—" : `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}</td>
         </tr>
       `).join("");
 
-      errList.innerHTML = (data.errors || []).map(err => `<li>${err}</li>`).join("");
+      errList.innerHTML = (data.errors || []).map(err => `<li>${escapeHtml(err)}</li>`).join("");
+    }
+
+    function renderTrackerRows() {
+      const filter = document.getElementById("statusFilter").value;
+      const tbody = document.getElementById("trackerBody");
+      const rows = currentDebtors.filter(d => {
+        if (filter === "all") return true;
+        if (filter === "SENT") return d.status === "SENT" || d.status === "SERVICE_SENT";
+        return d.status === filter;
+      });
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#64748b;">No recipients in this status.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(d => {
+        const label = STATUS_LABELS[d.status] || d.status;
+        const amt = d.amount == null ? "Service" : `₹${Number(d.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+        const canMark = d.status !== "MARKED_PAID" && d.status !== "VERIFIED_PAID";
+        const canVerify = d.status !== "VERIFIED_PAID";
+        return `
+          <tr>
+            <td>${escapeHtml(d.name)}</td>
+            <td>${escapeHtml(d.phone_e164)}</td>
+            <td>${escapeHtml(amt)}</td>
+            <td><code>${escapeHtml(d.payment_ref_id)}</code></td>
+            <td>
+              <strong>${escapeHtml(label)}</strong>
+              ${d.last_error ? `<div style="color:#b91c1c;font-size:0.78rem;">${escapeHtml(d.last_error)}</div>` : ""}
+            </td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${canMark ? `<button class="btn btn-secondary" style="padding:6px 10px;font-size:0.8rem;" onclick="markPaid(${d.id})">Mark Paid</button>` : ""}
+              ${canVerify ? `<button class="btn" style="padding:6px 10px;font-size:0.8rem;" onclick="verifyPaid(${d.id})">Verify</button>` : "—"}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadLatestBatch() {
+      const res = await fetch("/api/latest-batch");
+      if (!res.ok) return;
+      const data = await res.json();
+      const meta = document.getElementById("trackerMeta");
+      const exportLink = document.getElementById("exportLink");
+      if (!data.batch) {
+        meta.textContent = "No batches yet.";
+        exportLink.style.display = "none";
+        currentBatchId = null;
+        currentDebtors = [];
+        ["cntQueued", "cntSent", "cntDelivered", "cntViewed", "cntClaimed", "cntMarked", "cntVerified", "cntFailed"]
+          .forEach(id => { document.getElementById(id).textContent = "0"; });
+        renderTrackerRows();
+        return;
+      }
+      currentBatchId = data.batch.id;
+      currentDebtors = data.debtors || [];
+      meta.textContent = `Batch #${data.batch.id} · ${data.batch.total_count} recipients · Created ${data.batch.created_at}`;
+      exportLink.href = `/api/batches/${data.batch.id}/export`;
+      exportLink.style.display = "inline-flex";
+
+      const s = data.summary || {};
+      document.getElementById("cntQueued").textContent = s.queued ?? 0;
+      document.getElementById("cntSent").textContent = s.sent ?? 0;
+      document.getElementById("cntDelivered").textContent = s.delivered ?? 0;
+      document.getElementById("cntViewed").textContent = s.viewed ?? 0;
+      document.getElementById("cntClaimed").textContent = s.claimed_paid ?? 0;
+      document.getElementById("cntMarked").textContent = s.marked_paid ?? 0;
+      document.getElementById("cntVerified").textContent = s.verified_paid ?? 0;
+      document.getElementById("cntFailed").textContent = s.failed ?? 0;
+      renderTrackerRows();
+    }
+
+    async function markPaid(debtorId) {
+      const res = await fetch(`/api/debtors/${debtorId}/mark-paid`, { method: "POST" });
+      if (res.ok) await loadLatestBatch();
+    }
+
+    async function verifyPaid(debtorId) {
+      const res = await fetch(`/api/debtors/${debtorId}/verify`, { method: "POST" });
+      if (res.ok) await loadLatestBatch();
     }
 
     async function previewBatchData() {
@@ -371,6 +527,7 @@
         return;
       }
       statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients).`;
+      await loadLatestBatch();
     }
 
     async function deleteMyData() {
@@ -384,6 +541,10 @@
     async function logoutUser() {
       await fetch("/auth/logout", { method: "POST" });
       window.location.reload();
+    }
+
+    if (document.getElementById("trackerBox")) {
+      loadLatestBatch();
     }
   </script>
 </body>

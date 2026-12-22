@@ -108,6 +108,49 @@ def purge_expired_data(retention_days: int = DATA_RETENTION_DAYS) -> None:
         conn.commit()
 
 
+def _ensure_marked_paid_constraint(conn: sqlite3.Connection) -> None:
+    """Rebuild debtors table if an existing DB was created without MARKED_PAID in its CHECK constraint."""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='debtors'"
+    ).fetchone()
+    if not row or not row[0] or "MARKED_PAID" in row[0]:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(
+        """
+        CREATE TABLE debtors_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            phone_e164 TEXT NOT NULL,
+            amount REAL,
+            message_kind TEXT NOT NULL DEFAULT 'payment' CHECK (message_kind IN ('payment','service')),
+            frequency TEXT NOT NULL CHECK (frequency IN ('one-time','monthly','6-monthly')),
+            payment_ref_id TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','MARKED_PAID','VERIFIED_PAID','FAILED')),
+            wamid TEXT UNIQUE,
+            last_error TEXT,
+            updated_at TEXT NOT NULL,
+            verified_at TEXT,
+            verification_source TEXT
+        );
+        INSERT INTO debtors_new (
+            id, batch_id, name, phone_e164, amount, message_kind, frequency,
+            payment_ref_id, status, wamid, last_error, updated_at, verified_at, verification_source
+        )
+        SELECT
+            id, batch_id, name, phone_e164, amount, message_kind, frequency,
+            payment_ref_id, status, wamid, last_error, updated_at, verified_at, verification_source
+        FROM debtors;
+        DROP TABLE debtors;
+        ALTER TABLE debtors_new RENAME TO debtors;
+        CREATE INDEX IF NOT EXISTS idx_debtors_batch ON debtors(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_debtors_phone ON debtors(phone_e164);
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db() -> None:
     with closing(db()) as conn:
         conn.executescript(
@@ -132,7 +175,7 @@ def init_db() -> None:
                 message_kind TEXT NOT NULL DEFAULT 'payment' CHECK (message_kind IN ('payment','service')),
                 frequency TEXT NOT NULL CHECK (frequency IN ('one-time','monthly','6-monthly')),
                 payment_ref_id TEXT NOT NULL UNIQUE,
-                status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','VERIFIED_PAID','FAILED')),
+                status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','MARKED_PAID','VERIFIED_PAID','FAILED')),
                 wamid TEXT UNIQUE,
                 last_error TEXT,
                 updated_at TEXT NOT NULL,
@@ -176,6 +219,8 @@ def init_db() -> None:
         ):
             if col not in debtor_cols:
                 conn.execute(ddl)
+
+        _ensure_marked_paid_constraint(conn)
         conn.commit()
     purge_expired_data()
 
@@ -444,26 +489,29 @@ def row_dict(row: sqlite3.Row) -> dict:
 
 def summarize_debtors(debtors: list[dict]) -> dict[str, int]:
     counts = {
-        "pending": 0,
+        "queued": 0,
         "sent": 0,
         "delivered": 0,
-        "read": 0,
+        "viewed": 0,
         "claimed_paid": 0,
+        "marked_paid": 0,
         "verified_paid": 0,
         "failed": 0,
     }
     for row in debtors:
         st = row.get("status", "")
         if st == "PENDING_SEND":
-            counts["pending"] += 1
+            counts["queued"] += 1
         elif st in ("SENT", "SERVICE_SENT"):
             counts["sent"] += 1
         elif st == "DELIVERED":
             counts["delivered"] += 1
         elif st == "READ":
-            counts["read"] += 1
+            counts["viewed"] += 1
         elif st == "CLAIMED_PAID":
             counts["claimed_paid"] += 1
+        elif st == "MARKED_PAID":
+            counts["marked_paid"] += 1
         elif st == "VERIFIED_PAID":
             counts["verified_paid"] += 1
         elif st == "FAILED":
@@ -827,6 +875,30 @@ async def latest_batch(user=Depends(current_user)):
     return {"batch": row_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
 
 
+@app.post("/api/debtors/{debtor_id}/mark-paid")
+async def mark_paid_by_user(debtor_id: int, user=Depends(current_user)):
+    with closing(db()) as conn:
+        row = conn.execute(
+            "SELECT d.id, d.status FROM debtors d JOIN batches b ON b.id=d.batch_id WHERE d.id=? AND b.owner_meta_id=?",
+            (debtor_id, user["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Payment request not found")
+        if row["status"] == "VERIFIED_PAID":
+            return {"ok": True, "status": "VERIFIED_PAID", "locked": True}
+        ts = now()
+        conn.execute(
+            """
+            UPDATE debtors
+            SET status='MARKED_PAID', verified_at=?, verification_source='user_marked', last_error=NULL, updated_at=?
+            WHERE id=?
+            """,
+            (ts, ts, debtor_id),
+        )
+        conn.commit()
+    return {"ok": True, "status": "MARKED_PAID", "verification_source": "user_marked"}
+
+
 @app.post("/api/debtors/{debtor_id}/verify")
 async def manually_verify_payment(debtor_id: int, user=Depends(current_user)):
     with closing(db()) as conn:
@@ -956,7 +1028,7 @@ async def receive_whatsapp_webhook(request: Request, x_hub_signature_256: str | 
                     if not log_event(conn, event_id, status):
                         continue
                     row = conn.execute("SELECT status FROM debtors WHERE wamid=?", (wamid,)).fetchone()
-                    if not row or row["status"] in ("CLAIMED_PAID", "VERIFIED_PAID"):
+                    if not row or row["status"] in ("CLAIMED_PAID", "MARKED_PAID", "VERIFIED_PAID"):
                         continue
                     target = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}.get(provider_status)
                     err_detail = None
@@ -995,7 +1067,7 @@ async def receive_whatsapp_webhook(request: Request, x_hub_signature_256: str | 
                         ).fetchone()
                     if debtor:
                         conn.execute(
-                            "UPDATE debtors SET status='CLAIMED_PAID', updated_at=? WHERE id=? AND status!='VERIFIED_PAID'",
+                            "UPDATE debtors SET status='CLAIMED_PAID', updated_at=? WHERE id=? AND status NOT IN ('MARKED_PAID','VERIFIED_PAID')",
                             (now(), debtor["id"]),
                         )
         conn.commit()
