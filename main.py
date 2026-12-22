@@ -832,6 +832,66 @@ async def logout(request: Request):
     return {"ok": True}
 
 
+@app.get("/api/whatsapp/templates")
+async def list_meta_templates(user=Depends(current_user)):
+    """Fetch approved WhatsApp message templates from Meta Cloud API."""
+    if MOCK_WHATSAPP:
+        return {
+            "templates": [
+                {
+                    "name": "rupeeq_payment_reminder",
+                    "language": "en",
+                    "category": "UTILITY",
+                    "status": "APPROVED",
+                    "body_vars": 4,
+                    "body_preview": "Hi {{1}}, payment reminder of {{2}} (Ref: {{3}}). Pay via UPI: {{4}}.",
+                },
+                {
+                    "name": "rupeeq_service_notice",
+                    "language": "en",
+                    "category": "UTILITY",
+                    "status": "APPROVED",
+                    "body_vars": 4,
+                    "body_preview": "Hi {{1}}, {{2}} update (Ref: {{3}}). Contact UPI: {{4}}.",
+                },
+            ],
+            "mock": True,
+        }
+
+    waba_id = os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID", "1619942403235869")
+    token = os.getenv("WHATSAPP_ACCESS_TOKEN")
+    if not waba_id or not token:
+        raise HTTPException(503, "WHATSAPP_BUSINESS_ACCOUNT_ID or WHATSAPP_ACCESS_TOKEN is missing")
+
+    url = f"{API_URL}/{waba_id}/message_templates"
+    params = {"fields": "name,language,status,category,components", "limit": 100}
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(url, headers={"Authorization": f"Bearer {token}"}, params=params)
+    if resp.is_error:
+        raise HTTPException(resp.status_code, f"Meta API error: {resp.text[:300]}")
+
+    approved = []
+    for t in resp.json().get("data", []):
+        if t.get("status") != "APPROVED":
+            continue
+        body_text = ""
+        for comp in t.get("components", []):
+            if comp.get("type") == "BODY":
+                body_text = comp.get("text", "")
+                break
+        body_vars = len(set(re.findall(r"\{\{\s*(\d+)\s*\}\}", body_text)))
+        approved.append({
+            "name": t.get("name"),
+            "language": t.get("language"),
+            "category": t.get("category"),
+            "status": t.get("status"),
+            "body_vars": body_vars,
+            "body_preview": body_text,
+        })
+
+    return {"templates": approved, "mock": False}
+
+
 @app.post("/api/batches/preview")
 async def preview_batch(data: PreviewRequest, user=Depends(current_user)):
     return build_preview_payload(data.text)
