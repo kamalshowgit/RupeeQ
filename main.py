@@ -421,6 +421,13 @@ def delete_user_data(owner_meta_id: str) -> int:
     return deleted_batches
 
 
+def current_user(request: Request):
+    user = request.session.get("user")
+    if not user:
+        raise HTTPException(401, "Sign in with Meta to continue")
+    return user
+
+
 class PreviewRequest(BaseModel):
     text: str
 
@@ -570,13 +577,6 @@ async def health():
     with closing(db()) as conn:
         conn.execute("SELECT 1").fetchone()
     return {"ok": True, "mock_whatsapp": MOCK_WHATSAPP, "env": ENV, "retention_days": DATA_RETENTION_DAYS}
-
-
-def current_user(request: Request):
-    user = request.session.get("user")
-    if not user:
-        raise HTTPException(401, "Sign in with Meta to continue")
-    return user
 
 
 @app.post("/auth/logout")
