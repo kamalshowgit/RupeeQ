@@ -81,6 +81,7 @@ app.include_router(meta_auth_router)
 DELIVERY_RANK = {"PENDING_SEND": 0, "SENT": 1, "SERVICE_SENT": 1, "DELIVERED": 2, "READ": 3}
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\d)")
 AMOUNT_RE = re.compile(r"(?<!\d)(?:₹\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?!\d)")
+TEMPLATE_NAME_RE = re.compile(r"^[a-z0-9_]{1,512}$")
 ALLOWED_INDUSTRIES = {"general", "banking", "healthcare", "accounting", "manufacturing"}
 ALLOWED_FREQUENCIES = {"one-time", "monthly", "6-monthly"}
 SEND_SEMAPHORE = asyncio.Semaphore(8)
@@ -244,6 +245,18 @@ def normalize_phone(raw: str) -> str:
     if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
         return digits
     raise ValueError("Use a valid Indian 10-digit mobile number")
+
+
+def normalize_template_name(raw: str | None) -> str | None:
+    cleaned = (raw or "").strip().lower()
+    if not cleaned:
+        return None
+    if not TEMPLATE_NAME_RE.fullmatch(cleaned):
+        raise HTTPException(
+            400,
+            "Template name must use lowercase letters, numbers, or underscores only",
+        )
+    return cleaned
 
 
 def parse_rows(text: str):
@@ -639,7 +652,7 @@ def _queue_batch_from_text(
     if not rows:
         raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
 
-    clean_template = (template_name or "").strip() or None
+    clean_template = normalize_template_name(template_name)
     lang = (template_language or "en").strip() or "en"
 
     with closing(db()) as conn:

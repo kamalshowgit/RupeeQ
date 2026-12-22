@@ -305,7 +305,7 @@
 
         <div class="stepper-bar" id="stepperBar">
           <button type="button" class="step-pill active" onclick="goToStep(0)">1. Sender &amp; UPI</button>
-          <button type="button" class="step-pill" onclick="goToStep(1)">2. Schedule</button>
+          <button type="button" class="step-pill" onclick="goToStep(1)">2. Schedule &amp; Template</button>
           <button type="button" class="step-pill" onclick="goToStep(2)">3. Recipients</button>
           <button type="button" class="step-pill" onclick="goToStep(3)">4. Preview &amp; Send</button>
         </div>
@@ -330,7 +330,7 @@
 
               <section class="slide-card">
                 <div class="slide-kicker">Step 2 of 4 · Swipe or click Next</div>
-                <div class="slide-title">Reminder Cadence &amp; Industry</div>
+                <div class="slide-title">Reminder Cadence &amp; WhatsApp Template</div>
                 <div class="two-col">
                   <div>
                     <label for="frequency">Frequency</label>
@@ -349,6 +349,14 @@
                       <option value="accounting">accounting</option>
                       <option value="manufacturing">manufacturing</option>
                     </select>
+                  </div>
+                  <div>
+                    <label for="templateName">WhatsApp Template Name (optional)</label>
+                    <input id="templateName" name="template_name" placeholder="rupeeq_payment_reminder" />
+                  </div>
+                  <div>
+                    <label for="templateLanguage">Template Language Code</label>
+                    <input id="templateLanguage" name="template_language" value="en" placeholder="en or en_US" />
                   </div>
                 </div>
               </section>
@@ -583,6 +591,8 @@
       fd.append("upi_id", document.getElementById("upiId").value.trim());
       fd.append("frequency", document.getElementById("frequency").value);
       fd.append("industry", document.getElementById("industry").value);
+      fd.append("template_name", document.getElementById("templateName").value.trim());
+      fd.append("template_language", document.getElementById("templateLanguage").value.trim() || "en");
       fd.append("text", document.getElementById("recipients").value);
       const fileInput = document.getElementById("recipientFile");
       if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
