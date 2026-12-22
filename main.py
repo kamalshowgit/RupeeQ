@@ -18,7 +18,17 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -36,6 +46,7 @@ MOCK_WHATSAPP = os.getenv("MOCK_WHATSAPP", "true").lower() == "true"
 GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
 API_URL = f"https://graph.facebook.com/{GRAPH_VERSION}"
 DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "90"))
+MAX_UPLOAD_BYTES = 2_000_000
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 
 SECRET_KEY = os.getenv("APP_SECRET_KEY")
@@ -233,6 +244,80 @@ def parse_rows(text: str):
             }
         )
     return parsed, errors
+
+
+def _lines_from_spreadsheet(raw: bytes, ext: str) -> str:
+    if ext == ".xlsx":
+        try:
+            import openpyxl
+        except ImportError as exc:
+            raise HTTPException(501, "Excel (.xlsx) support requires openpyxl on the server") from exc
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        ws = wb.active
+        lines: list[str] = []
+        for row in ws.iter_rows(values_only=True):
+            cells = [str(c).strip() for c in row if c is not None and str(c).strip() != ""]
+            if cells:
+                lines.append(", ".join(cells))
+        return "\n".join(lines)
+
+    if ext == ".xls":
+        try:
+            import xlrd
+        except ImportError as exc:
+            raise HTTPException(501, "Legacy Excel (.xls) support requires xlrd on the server") from exc
+        book = xlrd.open_workbook(file_contents=raw)
+        sheet = book.sheet_by_index(0)
+        lines = []
+        for r in range(sheet.nrows):
+            cells = [str(sheet.cell_value(r, c)).strip() for c in range(sheet.ncols) if str(sheet.cell_value(r, c)).strip()]
+            if cells:
+                lines.append(", ".join(cells))
+        return "\n".join(lines)
+
+    raise HTTPException(400, "Unsupported file format. Upload .csv, .xlsx, .xls, or .txt")
+
+
+async def extract_text_from_upload(file: UploadFile | None, fallback_text: str) -> str:
+    if file is None or not file.filename:
+        return fallback_text
+    raw = await file.read()
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Uploaded file exceeds 2 MB limit")
+    ext = Path(file.filename).suffix.lower()
+    if ext in (".txt", ".csv"):
+        decoded = raw.decode("utf-8-sig", errors="replace")
+        if ext == ".csv":
+            reader = csv.reader(io.StringIO(decoded))
+            lines = [", ".join(cell.strip() for cell in r if cell.strip()) for r in reader if any(cell.strip() for cell in r)]
+            file_text = "\n".join(lines)
+        else:
+            file_text = decoded
+    elif ext in (".xlsx", ".xls"):
+        file_text = _lines_from_spreadsheet(raw, ext)
+    else:
+        raise HTTPException(400, "Unsupported file format. Use .csv, .xlsx, .xls, or .txt")
+
+    if fallback_text.strip():
+        return f"{fallback_text.strip()}\n{file_text}".strip()
+    return file_text
+
+
+def build_preview_payload(text: str) -> dict:
+    if len(text) > 500_000:
+        raise HTTPException(413, "Upload is too large")
+    rows, errors = parse_rows(text)
+    if not rows:
+        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
+    total_amount = sum(r["amount"] for r in rows if r["amount"] is not None)
+    return {
+        "total_count": len(rows),
+        "payment_count": sum(1 for r in rows if r["message_kind"] == "payment"),
+        "service_count": sum(1 for r in rows if r["message_kind"] == "service"),
+        "total_amount": total_amount,
+        "rows": rows,
+        "errors": errors,
+    }
 
 
 async def send_template(
@@ -449,6 +534,74 @@ def _render_template_file(filename: str) -> HTMLResponse:
     return HTMLResponse(path.read_text(encoding="utf-8"))
 
 
+def _queue_batch_from_text(
+    *,
+    text: str,
+    submitter_phone: str,
+    upi_id: str,
+    frequency: str,
+    industry: str,
+    template_name: str | None,
+    template_language: str,
+    owner_meta_id: str,
+    background_tasks: BackgroundTasks,
+) -> dict:
+    if frequency not in ALLOWED_FREQUENCIES:
+        raise HTTPException(400, "Invalid reminder frequency")
+    norm_industry = industry.lower().strip()
+    if norm_industry not in ALLOWED_INDUSTRIES:
+        raise HTTPException(400, "Invalid industry")
+    if len(text) > 500_000:
+        raise HTTPException(413, "Upload is too large")
+    try:
+        submitter = normalize_phone(submitter_phone)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    clean_upi = upi_id.strip()
+    if clean_upi and not re.fullmatch(r"[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}", clean_upi):
+        raise HTTPException(400, "Enter a valid UPI ID, for example business@bank")
+
+    rows, errors = parse_rows(text)
+    if not rows:
+        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
+
+    clean_template = (template_name or "").strip() or None
+    lang = (template_language or "en").strip() or "en"
+
+    with closing(db()) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO batches(created_at,submitter_phone,total_count,owner_meta_id,upi_id,industry,template_name,template_language)
+            VALUES(?,?,?,?,?,?,?,?)
+            """,
+            (now(), submitter, len(rows), owner_meta_id, clean_upi, norm_industry, clean_template, lang),
+        )
+        batch_id = cur.lastrowid
+        refs: list[tuple[str, dict]] = []
+        ts = now()
+        for row in rows:
+            ref = "RQ-" + secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:12].upper()
+            refs.append((ref, row))
+            conn.execute(
+                """
+                INSERT INTO debtors(batch_id,name,phone_e164,amount,message_kind,frequency,payment_ref_id,status,updated_at)
+                VALUES(?,?,?,?,?,?,?,'PENDING_SEND',?)
+                """,
+                (batch_id, row["name"], row["phone_e164"], row["amount"], row["message_kind"], frequency, ref, ts),
+            )
+        conn.commit()
+
+    background_tasks.add_task(dispatch_batch, batch_id, refs, clean_upi, clean_template, lang)
+    return {
+        "batch_id": batch_id,
+        "total_count": len(rows),
+        "queued": len(rows),
+        "errors": errors,
+        "mock_whatsapp": MOCK_WHATSAPP,
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     return TEMPLATES.TemplateResponse(
@@ -587,78 +740,59 @@ async def logout(request: Request):
 
 @app.post("/api/batches/preview")
 async def preview_batch(data: PreviewRequest, user=Depends(current_user)):
-    if len(data.text) > 500_000:
-        raise HTTPException(413, "Upload is too large")
-    rows, errors = parse_rows(data.text)
-    if not rows:
-        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
-    total_amount = sum(r["amount"] for r in rows if r["amount"] is not None)
-    return {
-        "total_count": len(rows),
-        "payment_count": sum(1 for r in rows if r["message_kind"] == "payment"),
-        "service_count": sum(1 for r in rows if r["message_kind"] == "service"),
-        "total_amount": total_amount,
-        "rows": rows,
-        "errors": errors,
-    }
+    return build_preview_payload(data.text)
+
+
+@app.post("/api/batches/preview-file")
+async def preview_batch_file(
+    text: str = Form(""),
+    file: UploadFile | None = File(default=None),
+    user=Depends(current_user),
+):
+    combined = await extract_text_from_upload(file, text)
+    return build_preview_payload(combined)
 
 
 @app.post("/api/batches/upload")
 async def upload(data: Upload, background_tasks: BackgroundTasks, user=Depends(current_user)):
-    if data.frequency not in ALLOWED_FREQUENCIES:
-        raise HTTPException(400, "Invalid reminder frequency")
-    industry = data.industry.lower().strip()
-    if industry not in ALLOWED_INDUSTRIES:
-        raise HTTPException(400, "Invalid industry")
-    if len(data.text) > 500_000:
-        raise HTTPException(413, "Upload is too large")
-    try:
-        submitter = normalize_phone(data.submitter_phone)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    return _queue_batch_from_text(
+        text=data.text,
+        submitter_phone=data.submitter_phone,
+        upi_id=data.upi_id,
+        frequency=data.frequency,
+        industry=data.industry,
+        template_name=data.template_name,
+        template_language=data.template_language,
+        owner_meta_id=user["id"],
+        background_tasks=background_tasks,
+    )
 
-    upi_id = data.upi_id.strip()
-    if upi_id and not re.fullmatch(r"[A-Za-z0-9._-]{2,128}@[A-Za-z0-9.-]{2,64}", upi_id):
-        raise HTTPException(400, "Enter a valid UPI ID, for example business@bank")
 
-    rows, errors = parse_rows(data.text)
-    if not rows:
-        raise HTTPException(400, {"message": "No valid recipient rows found", "errors": errors})
-
-    template_name = (data.template_name or "").strip() or None
-    lang = (data.template_language or "en").strip() or "en"
-
-    with closing(db()) as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO batches(created_at,submitter_phone,total_count,owner_meta_id,upi_id,industry,template_name,template_language)
-            VALUES(?,?,?,?,?,?,?,?)
-            """,
-            (now(), submitter, len(rows), user["id"], upi_id, industry, template_name, lang),
-        )
-        batch_id = cur.lastrowid
-        refs: list[tuple[str, dict]] = []
-        ts = now()
-        for row in rows:
-            ref = "RQ-" + secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:12].upper()
-            refs.append((ref, row))
-            conn.execute(
-                """
-                INSERT INTO debtors(batch_id,name,phone_e164,amount,message_kind,frequency,payment_ref_id,status,updated_at)
-                VALUES(?,?,?,?,?,?,?,'PENDING_SEND',?)
-                """,
-                (batch_id, row["name"], row["phone_e164"], row["amount"], row["message_kind"], data.frequency, ref, ts),
-            )
-        conn.commit()
-
-    background_tasks.add_task(dispatch_batch, batch_id, refs, upi_id, template_name, lang)
-    return {
-        "batch_id": batch_id,
-        "total_count": len(rows),
-        "queued": len(rows),
-        "errors": errors,
-        "mock_whatsapp": MOCK_WHATSAPP,
-    }
+@app.post("/api/batches/upload-file")
+async def upload_file(
+    background_tasks: BackgroundTasks,
+    submitter_phone: str = Form(...),
+    upi_id: str = Form(""),
+    frequency: str = Form("one-time"),
+    industry: str = Form("general"),
+    template_name: str | None = Form(default=None),
+    template_language: str = Form("en"),
+    text: str = Form(""),
+    file: UploadFile | None = File(default=None),
+    user=Depends(current_user),
+):
+    combined = await extract_text_from_upload(file, text)
+    return _queue_batch_from_text(
+        text=combined,
+        submitter_phone=submitter_phone,
+        upi_id=upi_id,
+        frequency=frequency,
+        industry=industry,
+        template_name=template_name,
+        template_language=template_language,
+        owner_meta_id=user["id"],
+        background_tasks=background_tasks,
+    )
 
 
 @app.get("/api/batches")

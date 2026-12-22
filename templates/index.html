@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RupeeQ — WhatsApp Reminders &amp; Reconciliation</title>
+  <title>RupeeQ — WhatsApp Reminders &amp; Payment Tracking</title>
   <link rel="icon" type="image/png" href="/static/App_Icon.png" />
   <link rel="apple-touch-icon" href="/static/App_Icon.png" />
   <style>
@@ -26,7 +26,7 @@
       line-height: 1.5;
     }
     .wrap {
-      max-width: 960px;
+      max-width: 1020px;
       margin: 0 auto;
       padding: 32px 20px 48px;
     }
@@ -71,13 +71,19 @@
       color: #fff;
       border: none;
       border-radius: 10px;
-      padding: 12px 18px;
-      font-size: 0.96rem;
+      padding: 11px 17px;
+      font-size: 0.94rem;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
     }
     .btn:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+    }
+    .btn-secondary:hover { background: #e2e8f0; }
     .btn-danger {
       background: #fff;
       color: var(--danger);
@@ -103,15 +109,9 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-      margin-top: 18px;
-    }
-    .panel {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
-      background: #fcfcfd;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
     }
     label { display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 6px; }
     input, textarea, select {
@@ -123,8 +123,44 @@
       background: #fff;
     }
     textarea { min-height: 130px; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 12px; }
+    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 10px; }
     .status-msg { margin-top: 12px; font-size: 0.92rem; color: var(--accent); font-weight: 500; }
+    .preview-box {
+      margin-top: 22px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      background: #fcfcfd;
+      display: none;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat strong { display: block; font-size: 1.15rem; }
+    .stat span { font-size: 0.78rem; color: var(--muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      background: #fff;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { background: #f8fafc; font-weight: 600; }
+    .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .err-list { color: var(--danger); font-size: 0.85rem; margin: 10px 0 0; padding-left: 18px; }
     footer.site-footer {
       margin-top: 28px;
       padding-top: 18px;
@@ -152,7 +188,7 @@
         </div>
         <h1>Your business, ready to reach &amp; collect.</h1>
         <p class="sub">
-          Sign in with Meta to upload lists, preview templates, send bulk WhatsApp reminders, and reconcile payments.
+          Sign in with Meta to upload CSV, Excel, or text lists, preview every row, send bulk WhatsApp reminders, and track payments.
         </p>
         <a class="btn" href="/auth/meta/start">Continue with Meta →</a>
         <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Standard retention: {{ retention_days }} days.</p>
@@ -202,16 +238,58 @@
                 <option value="6-monthly">6-monthly</option>
               </select>
             </div>
+            <div>
+              <label for="industry">Industry</label>
+              <select id="industry" name="industry">
+                <option value="general">general</option>
+                <option value="banking">banking</option>
+                <option value="healthcare">healthcare</option>
+                <option value="accounting">accounting</option>
+                <option value="manufacturing">manufacturing</option>
+              </select>
+            </div>
           </div>
+
           <div style="margin-top:14px;">
-            <label for="recipients">Recipients (one per line: Name, Phone, optional Amount)</label>
-            <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211" required></textarea>
+            <label for="recipientFile">Upload CSV, Excel (.xlsx / .xls), or Text File</label>
+            <input id="recipientFile" type="file" accept=".csv,.xlsx,.xls,.txt" />
           </div>
+
           <div style="margin-top:14px;">
+            <label for="recipients">Or Paste Recipients (one per line: Name, Phone, optional Amount)</label>
+            <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211"></textarea>
+          </div>
+
+          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-secondary" type="button" onclick="previewBatchData()">Preview Complete Data</button>
             <button class="btn" type="submit">Queue Batch</button>
           </div>
           <div id="statusMsg" class="status-msg"></div>
         </form>
+
+        <div id="previewBox" class="preview-box">
+          <div class="stats">
+            <div class="stat"><strong id="statTotal">0</strong><span>Total Recipients</span></div>
+            <div class="stat"><strong id="statPayment">0</strong><span>Payment Reminders</span></div>
+            <div class="stat"><strong id="statService">0</strong><span>Service Notices</span></div>
+            <div class="stat"><strong id="statAmount">₹0.00</strong><span>Total Amount</span></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Name</th>
+                  <th>Phone (E.164)</th>
+                  <th>Kind</th>
+                  <th>Amount (INR)</th>
+                </tr>
+              </thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+          <ul id="previewErrors" class="err-list"></ul>
+        </div>
       </div>
     {% endif %}
 
@@ -225,21 +303,68 @@
   </div>
 
   <script>
+    function buildFormData() {
+      const fd = new FormData();
+      fd.append("submitter_phone", document.getElementById("submitterPhone").value.trim());
+      fd.append("upi_id", document.getElementById("upiId").value.trim());
+      fd.append("frequency", document.getElementById("frequency").value);
+      fd.append("industry", document.getElementById("industry").value);
+      fd.append("text", document.getElementById("recipients").value);
+      const fileInput = document.getElementById("recipientFile");
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        fd.append("file", fileInput.files[0]);
+      }
+      return fd;
+    }
+
+    function renderPreview(data) {
+      const box = document.getElementById("previewBox");
+      const tbody = document.getElementById("previewBody");
+      const errList = document.getElementById("previewErrors");
+      box.style.display = "block";
+      document.getElementById("statTotal").textContent = data.total_count ?? 0;
+      document.getElementById("statPayment").textContent = data.payment_count ?? 0;
+      document.getElementById("statService").textContent = data.service_count ?? 0;
+      const amt = Number(data.total_amount || 0);
+      document.getElementById("statAmount").textContent = `₹${amt.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      tbody.innerHTML = (data.rows || []).map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${r.name}</td>
+          <td>${r.phone_e164}</td>
+          <td>${r.message_kind}</td>
+          <td>${r.amount == null ? "—" : `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}</td>
+        </tr>
+      `).join("");
+
+      errList.innerHTML = (data.errors || []).map(err => `<li>${err}</li>`).join("");
+    }
+
+    async function previewBatchData() {
+      const statusEl = document.getElementById("statusMsg");
+      statusEl.textContent = "Parsing and previewing rows...";
+      const fd = new FormData();
+      fd.append("text", document.getElementById("recipients").value);
+      const fileInput = document.getElementById("recipientFile");
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        fd.append("file", fileInput.files[0]);
+      }
+      const res = await fetch("/api/batches/preview-file", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.detail?.message || data.detail || "Preview failed";
+        return;
+      }
+      renderPreview(data);
+      statusEl.textContent = `Preview ready: ${data.total_count} valid rows.`;
+    }
+
     async function submitBatch(e) {
       e.preventDefault();
       const statusEl = document.getElementById("statusMsg");
       statusEl.textContent = "Queueing batch...";
-      const payload = {
-        submitter_phone: document.getElementById("submitterPhone").value.trim(),
-        upi_id: document.getElementById("upiId").value.trim(),
-        frequency: document.getElementById("frequency").value,
-        text: document.getElementById("recipients").value
-      };
-      const res = await fetch("/api/batches/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
+      const res = await fetch("/api/batches/upload-file", { method: "POST", body: buildFormData() });
       const data = await res.json();
       if (!res.ok) {
         statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
