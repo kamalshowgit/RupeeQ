@@ -8,12 +8,13 @@
   <link rel="apple-touch-icon" href="/static/App_Icon.png" />
   <style>
     :root {
-      --bg: #f8fafc;
+      --bg: #f1f5f9;
       --card: #ffffff;
       --text: #0f172a;
       --muted: #475569;
       --border: #e2e8f0;
       --accent: #0f766e;
+      --accent-soft: #f0fdfa;
       --accent-hover: #115e59;
       --danger: #b91c1c;
     }
@@ -21,21 +22,21 @@
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #ecfdf5 0%, var(--bg) 52%);
       color: var(--text);
       line-height: 1.5;
     }
     .wrap {
-      max-width: 1020px;
+      max-width: 960px;
       margin: 0 auto;
-      padding: 32px 20px 48px;
+      padding: 28px 18px 52px;
     }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 28px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      border-radius: 18px;
+      padding: 26px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
     }
     .brand {
       display: inline-flex;
@@ -47,7 +48,7 @@
     .brand-icon {
       width: 34px;
       height: 34px;
-      border-radius: 8px;
+      border-radius: 9px;
       object-fit: cover;
       display: block;
     }
@@ -56,7 +57,7 @@
       font-size: 0.78rem;
       padding: 3px 10px;
       border-radius: 999px;
-      background: #f0fdfa;
+      background: var(--accent-soft);
       color: var(--accent);
       border: 1px solid #99f6e4;
       margin-left: 8px;
@@ -66,20 +67,23 @@
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
       background: var(--accent);
       color: #fff;
       border: none;
-      border-radius: 10px;
-      padding: 11px 17px;
+      border-radius: 11px;
+      padding: 11px 18px;
       font-size: 0.94rem;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
     }
     .btn:hover { background: var(--accent-hover); }
+    .btn:active { transform: scale(0.98); }
     .btn-secondary {
-      background: #f1f5f9;
+      background: #f8fafc;
       color: var(--text);
       border: 1px solid #cbd5e1;
     }
@@ -93,7 +97,7 @@
     .notice {
       margin-top: 14px;
       padding: 12px 14px;
-      border-radius: 8px;
+      border-radius: 10px;
       background: #fef2f2;
       color: var(--danger);
       border: 1px solid #fecaca;
@@ -107,42 +111,119 @@
       gap: 12px;
       margin-bottom: 18px;
     }
-    .grid {
+    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+
+    .stepper-bar {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-top: 16px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 18px 0 14px;
     }
-    label { display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 6px; }
+    .step-pill {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    .step-pill.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: #5eead4;
+    }
+    .step-pill.done {
+      background: #ecfdf5;
+      color: #065f46;
+      border-color: #a7f3d0;
+    }
+
+    .deck-viewport {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #f8fafc;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .deck-track {
+      display: flex;
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .deck-track.dragging { transition: none; }
+    .slide-card {
+      flex: 0 0 100%;
+      padding: 24px;
+      background: #ffffff;
+    }
+    .slide-kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+    .slide-title {
+      font-size: 1.28rem;
+      font-weight: 700;
+      margin: 4px 0 16px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+    }
+    label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 6px; }
     input, textarea, select {
       width: 100%;
-      padding: 10px 12px;
+      padding: 11px 13px;
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font-size: 0.94rem;
+      border-radius: 10px;
+      font-size: 0.95rem;
       background: #fff;
     }
-    textarea { min-height: 130px; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 10px; }
-    .status-msg { margin-top: 12px; font-size: 0.92rem; color: var(--accent); font-weight: 500; }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+    }
+    textarea { min-height: 120px; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .deck-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .status-msg {
+      margin-top: 12px;
+      min-height: 22px;
+      font-size: 0.92rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
     .preview-box {
       margin-top: 22px;
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 18px;
       background: #fcfcfd;
-      display: none;
     }
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
       gap: 10px;
       margin-bottom: 14px;
     }
     .stat {
       background: #fff;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 10px 12px;
     }
     .stat strong { display: block; font-size: 1.15rem; }
@@ -160,8 +241,9 @@
       vertical-align: top;
     }
     th { background: #f8fafc; font-weight: 600; }
-    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
     .err-list { color: var(--danger); font-size: 0.85rem; margin: 10px 0 0; padding-left: 18px; }
+
     footer.site-footer {
       margin-top: 28px;
       padding-top: 18px;
@@ -189,10 +271,10 @@
         </div>
         <h1>Your business, ready to reach &amp; collect.</h1>
         <p class="sub">
-          Sign in with Meta to upload CSV, Excel, or text lists, preview every row, send bulk WhatsApp reminders, and track payments.
+          Sign in with Meta to upload CSV, Excel, or text lists, collect responses for {{ collection_days }} days, and revisit any batch file in your account.
         </p>
         <a class="btn" href="/auth/meta/start">Continue with Meta →</a>
-        <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Standard retention: {{ retention_days }} days.</p>
+        <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Account collection window: {{ collection_days }} days · Retention: {{ retention_days }} days.</p>
 
         {% if auth_error %}
           <div class="notice">
@@ -213,7 +295,7 @@
               <span>RupeeQ</span>
               {% if mock_whatsapp %}<span class="badge">Mock Send</span>{% endif %}
             </div>
-            <div class="meta-note" style="margin-top:4px;">Signed in as {{ user.name or user.id }}</div>
+            <div class="meta-note">Signed in as {{ user.name or user.id }} · {{ collection_days }}-day response collection window</div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button class="btn btn-danger" type="button" onclick="deleteMyData()">Delete My Data</button>
@@ -221,84 +303,123 @@
           </div>
         </div>
 
+        <div class="stepper-bar" id="stepperBar">
+          <button type="button" class="step-pill active" onclick="goToStep(0)">1. Sender &amp; UPI</button>
+          <button type="button" class="step-pill" onclick="goToStep(1)">2. Schedule</button>
+          <button type="button" class="step-pill" onclick="goToStep(2)">3. Recipients</button>
+          <button type="button" class="step-pill" onclick="goToStep(3)">4. Preview &amp; Send</button>
+        </div>
+
         <form id="batchForm" onsubmit="submitBatch(event)">
-          <div class="grid">
-            <div>
-              <label for="submitterPhone">Your 10-digit Mobile Number</label>
-              <input id="submitterPhone" name="submitter_phone" placeholder="9876543210" required />
-            </div>
-            <div>
-              <label for="upiId">UPI ID (optional)</label>
-              <input id="upiId" name="upi_id" placeholder="business@bank" />
-            </div>
-            <div>
-              <label for="frequency">Frequency</label>
-              <select id="frequency" name="frequency">
-                <option value="one-time">one-time</option>
-                <option value="monthly">monthly</option>
-                <option value="6-monthly">6-monthly</option>
-              </select>
-            </div>
-            <div>
-              <label for="industry">Industry</label>
-              <select id="industry" name="industry">
-                <option value="general">general</option>
-                <option value="banking">banking</option>
-                <option value="healthcare">healthcare</option>
-                <option value="accounting">accounting</option>
-                <option value="manufacturing">manufacturing</option>
-              </select>
+          <div class="deck-viewport" id="deckViewport">
+            <div class="deck-track" id="deckTrack">
+              <section class="slide-card">
+                <div class="slide-kicker">Step 1 of 4 · Swipe or click Next</div>
+                <div class="slide-title">Sender &amp; Payout Details</div>
+                <div class="two-col">
+                  <div>
+                    <label for="submitterPhone">Your 10-digit Mobile Number *</label>
+                    <input id="submitterPhone" name="submitter_phone" placeholder="9876543210" required />
+                  </div>
+                  <div>
+                    <label for="upiId">UPI ID (optional)</label>
+                    <input id="upiId" name="upi_id" placeholder="business@bank" />
+                  </div>
+                </div>
+              </section>
+
+              <section class="slide-card">
+                <div class="slide-kicker">Step 2 of 4 · Swipe or click Next</div>
+                <div class="slide-title">Reminder Cadence &amp; Industry</div>
+                <div class="two-col">
+                  <div>
+                    <label for="frequency">Frequency</label>
+                    <select id="frequency" name="frequency">
+                      <option value="one-time">one-time</option>
+                      <option value="monthly">monthly</option>
+                      <option value="6-monthly">6-monthly</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="industry">Industry</label>
+                    <select id="industry" name="industry">
+                      <option value="general">general</option>
+                      <option value="banking">banking</option>
+                      <option value="healthcare">healthcare</option>
+                      <option value="accounting">accounting</option>
+                      <option value="manufacturing">manufacturing</option>
+                    </select>
+                  </div>
+                </div>
+              </section>
+
+              <section class="slide-card">
+                <div class="slide-kicker">Step 3 of 4 · Swipe or click Next</div>
+                <div class="slide-title">Recipients Source (File or Paste)</div>
+                <div class="two-col">
+                  <div>
+                    <label for="recipientFile">Upload CSV, Excel (.xlsx/.xls), or TXT</label>
+                    <input id="recipientFile" type="file" accept=".csv,.xlsx,.xls,.txt" />
+                  </div>
+                  <div>
+                    <label for="recipients">Paste Lines (Name, Phone, optional Amount)</label>
+                    <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211"></textarea>
+                  </div>
+                </div>
+              </section>
+
+              <section class="slide-card">
+                <div class="slide-kicker">Step 4 of 4 · Final Check</div>
+                <div class="slide-title">Preview Complete Data &amp; Queue</div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                  <button class="btn btn-secondary" type="button" onclick="previewBatchData()">Preview Complete Data</button>
+                  <button class="btn" type="submit">Queue Batch</button>
+                </div>
+                <div id="previewBox" class="preview-box" style="display:none;margin-top:0;">
+                  <div class="stats">
+                    <div class="stat"><strong id="statTotal">0</strong><span>Total</span></div>
+                    <div class="stat"><strong id="statPayment">0</strong><span>Payments</span></div>
+                    <div class="stat"><strong id="statService">0</strong><span>Notices</span></div>
+                    <div class="stat"><strong id="statAmount">₹0.00</strong><span>Total ₹</span></div>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Name</th>
+                          <th>Phone</th>
+                          <th>Kind</th>
+                          <th>Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody id="previewBody"></tbody>
+                    </table>
+                  </div>
+                  <ul id="previewErrors" class="err-list"></ul>
+                </div>
+              </section>
             </div>
           </div>
 
-          <div style="margin-top:14px;">
-            <label for="recipientFile">Upload CSV, Excel (.xlsx / .xls), or Text File</label>
-            <input id="recipientFile" type="file" accept=".csv,.xlsx,.xls,.txt" />
-          </div>
-
-          <div style="margin-top:14px;">
-            <label for="recipients">Or Paste Recipients (one per line: Name, Phone, optional Amount)</label>
-            <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211"></textarea>
-          </div>
-
-          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-secondary" type="button" onclick="previewBatchData()">Preview Complete Data</button>
-            <button class="btn" type="submit">Queue Batch</button>
+          <div class="deck-nav">
+            <button class="btn btn-secondary" type="button" id="prevBtn" onclick="prevStep()">← Previous</button>
+            <span class="meta-note" id="stepCounter" style="margin:0;">Card 1 of 4</span>
+            <button class="btn" type="button" id="nextBtn" onclick="nextStep()">Next →</button>
           </div>
           <div id="statusMsg" class="status-msg"></div>
         </form>
 
-        <div id="previewBox" class="preview-box">
-          <div class="stats">
-            <div class="stat"><strong id="statTotal">0</strong><span>Total Recipients</span></div>
-            <div class="stat"><strong id="statPayment">0</strong><span>Payment Reminders</span></div>
-            <div class="stat"><strong id="statService">0</strong><span>Service Notices</span></div>
-            <div class="stat"><strong id="statAmount">₹0.00</strong><span>Total Amount</span></div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Name</th>
-                  <th>Phone (E.164)</th>
-                  <th>Kind</th>
-                  <th>Amount (INR)</th>
-                </tr>
-              </thead>
-              <tbody id="previewBody"></tbody>
-            </table>
-          </div>
-          <ul id="previewErrors" class="err-list"></ul>
-        </div>
-
-        <div id="trackerBox" class="preview-box" style="display:block;margin-top:24px;">
+        <div id="trackerBox" class="preview-box" style="margin-top:26px;">
           <div class="row" style="margin-bottom:12px;">
             <div>
-              <strong>Response &amp; Payment Collection</strong>
-              <div id="trackerMeta" class="meta-note" style="margin-top:2px;">Loading latest batch...</div>
+              <strong>My Account · Response &amp; Payment Collection ({{ collection_days }}-Day Window)</strong>
+              <div id="trackerMeta" class="meta-note" style="margin-top:2px;">Loading saved batch files...</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="batchSelect" onchange="openSelectedBatch()" style="width:auto;min-width:210px;padding:8px 10px;">
+                <option value="">Saved batch files</option>
+              </select>
               <select id="statusFilter" onchange="renderTrackerRows()" style="width:auto;padding:8px 10px;">
                 <option value="all">All statuses</option>
                 <option value="PENDING_SEND">Queued</option>
@@ -310,7 +431,7 @@
                 <option value="VERIFIED_PAID">Verified paid</option>
                 <option value="FAILED">Failed</option>
               </select>
-              <button class="btn btn-secondary" type="button" onclick="loadLatestBatch()">Refresh</button>
+              <button class="btn btn-secondary" type="button" onclick="refreshAccountBatches()">Refresh</button>
               <a id="exportLink" class="btn btn-secondary" href="#" style="display:none;">Export CSV</a>
             </div>
           </div>
@@ -355,7 +476,11 @@
   </div>
 
   <script>
-    let currentBatchId = null;
+    const TOTAL_STEPS = 4;
+    let currentStep = 0;
+    let dragStartX = null;
+    let dragDeltaX = 0;
+    let activeBatchId = null;
     let currentDebtors = [];
 
     const STATUS_LABELS = {
@@ -379,6 +504,79 @@
         .replace(/'/g, "&#39;");
     }
 
+    function validateStep(stepIdx) {
+      if (stepIdx === 0) {
+        const phone = document.getElementById("submitterPhone").value.replace(/\D/g, "");
+        if (!/^(?:91)?[6-9]\d{9}$/.test(phone)) {
+          document.getElementById("statusMsg").textContent = "Enter a valid 10-digit Indian mobile number on Step 1.";
+          return false;
+        }
+      }
+      if (stepIdx === 2) {
+        const hasFile = Boolean(document.getElementById("recipientFile")?.files?.[0]);
+        const hasText = Boolean(document.getElementById("recipients")?.value.trim());
+        if (!hasFile && !hasText) {
+          document.getElementById("statusMsg").textContent = "Upload a file or paste at least one recipient on Step 3.";
+          return false;
+        }
+      }
+      document.getElementById("statusMsg").textContent = "";
+      return true;
+    }
+
+    function updateDeckUI() {
+      const track = document.getElementById("deckTrack");
+      if (!track) return;
+      track.style.transform = `translateX(-${currentStep * 100}%)`;
+      document.querySelectorAll("#stepperBar .step-pill").forEach((pill, i) => {
+        pill.classList.toggle("active", i === currentStep);
+        pill.classList.toggle("done", i < currentStep);
+      });
+      document.getElementById("stepCounter").textContent = `Card ${currentStep + 1} of ${TOTAL_STEPS}`;
+      document.getElementById("prevBtn").disabled = currentStep === 0;
+      document.getElementById("nextBtn").style.display = currentStep === TOTAL_STEPS - 1 ? "none" : "inline-flex";
+    }
+
+    function goToStep(stepIdx) {
+      if (stepIdx > currentStep && !validateStep(currentStep)) return;
+      currentStep = Math.max(0, Math.min(TOTAL_STEPS - 1, stepIdx));
+      updateDeckUI();
+      if (currentStep === 3) previewBatchData(true);
+    }
+
+    function nextStep() { goToStep(currentStep + 1); }
+    function prevStep() { goToStep(currentStep - 1); }
+
+    (function initSwipe() {
+      const viewport = document.getElementById("deckViewport");
+      const track = document.getElementById("deckTrack");
+      if (!viewport || !track) return;
+
+      viewport.addEventListener("pointerdown", (e) => {
+        if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "LABEL"].includes(e.target.tagName)) return;
+        dragStartX = e.clientX;
+        dragDeltaX = 0;
+        track.classList.add("dragging");
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (dragStartX === null) return;
+        dragDeltaX = e.clientX - dragStartX;
+        const pct = (dragDeltaX / viewport.clientWidth) * 100;
+        track.style.transform = `translateX(${-currentStep * 100 + pct}%)`;
+      });
+
+      window.addEventListener("pointerup", () => {
+        if (dragStartX === null) return;
+        track.classList.remove("dragging");
+        if (dragDeltaX < -70 && currentStep < TOTAL_STEPS - 1) goToStep(currentStep + 1);
+        else if (dragDeltaX > 70 && currentStep > 0) goToStep(currentStep - 1);
+        else updateDeckUI();
+        dragStartX = null;
+        dragDeltaX = 0;
+      });
+    })();
+
     function buildFormData() {
       const fd = new FormData();
       fd.append("submitter_phone", document.getElementById("submitterPhone").value.trim());
@@ -387,9 +585,7 @@
       fd.append("industry", document.getElementById("industry").value);
       fd.append("text", document.getElementById("recipients").value);
       const fileInput = document.getElementById("recipientFile");
-      if (fileInput && fileInput.files && fileInput.files[0]) {
-        fd.append("file", fileInput.files[0]);
-      }
+      if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
       return fd;
     }
 
@@ -413,8 +609,39 @@
           <td>${r.amount == null ? "—" : `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}</td>
         </tr>
       `).join("");
-
       errList.innerHTML = (data.errors || []).map(err => `<li>${escapeHtml(err)}</li>`).join("");
+    }
+
+    async function previewBatchData(silent = false) {
+      const statusEl = document.getElementById("statusMsg");
+      const fd = new FormData();
+      fd.append("text", document.getElementById("recipients").value);
+      const fileInput = document.getElementById("recipientFile");
+      if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
+      const res = await fetch("/api/batches/preview-file", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        if (!silent) statusEl.textContent = data.detail?.message || data.detail || "Preview failed";
+        return;
+      }
+      renderPreview(data);
+      if (!silent) statusEl.textContent = `Preview ready: ${data.total_count} valid rows.`;
+    }
+
+    async function submitBatch(e) {
+      e.preventDefault();
+      if (!validateStep(0) || !validateStep(2)) return;
+      const statusEl = document.getElementById("statusMsg");
+      statusEl.textContent = "Queueing batch...";
+      const res = await fetch("/api/batches/upload-file", { method: "POST", body: buildFormData() });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
+        return;
+      }
+      statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients) · open for ${data.collection_days} days.`;
+      activeBatchId = data.batch_id;
+      await refreshAccountBatches(data.batch_id);
     }
 
     function renderTrackerRows() {
@@ -453,25 +680,17 @@
       }).join("");
     }
 
-    async function loadLatestBatch() {
-      const res = await fetch("/api/latest-batch");
+    async function loadBatchById(batchId) {
+      if (!batchId) return;
+      const res = await fetch(`/api/batches/${batchId}`);
       if (!res.ok) return;
       const data = await res.json();
-      const meta = document.getElementById("trackerMeta");
-      const exportLink = document.getElementById("exportLink");
-      if (!data.batch) {
-        meta.textContent = "No batches yet.";
-        exportLink.style.display = "none";
-        currentBatchId = null;
-        currentDebtors = [];
-        ["cntQueued", "cntSent", "cntDelivered", "cntViewed", "cntClaimed", "cntMarked", "cntVerified", "cntFailed"]
-          .forEach(id => { document.getElementById(id).textContent = "0"; });
-        renderTrackerRows();
-        return;
-      }
-      currentBatchId = data.batch.id;
+      activeBatchId = data.batch.id;
       currentDebtors = data.debtors || [];
-      meta.textContent = `Batch #${data.batch.id} · ${data.batch.total_count} recipients · Created ${data.batch.created_at}`;
+      document.getElementById("batchSelect").value = String(data.batch.id);
+      document.getElementById("trackerMeta").textContent =
+        `Batch #${data.batch.id} · ${data.batch.total_count} recipients · ${data.batch.days_remaining}d left in ${data.batch.collection_days}-day window`;
+      const exportLink = document.getElementById("exportLink");
       exportLink.href = `/api/batches/${data.batch.id}/export`;
       exportLink.style.display = "inline-flex";
 
@@ -487,55 +706,50 @@
       renderTrackerRows();
     }
 
+    async function refreshAccountBatches(preferredId = null) {
+      const res = await fetch("/api/batches");
+      if (!res.ok) return;
+      const data = await res.json();
+      const batches = data.batches || [];
+      const select = document.getElementById("batchSelect");
+      select.innerHTML = batches.length
+        ? batches.map(b => `<option value="${b.id}">Batch #${b.id} (${b.total_count} · ${b.days_remaining}d left)</option>`).join("")
+        : `<option value="">No saved batch files</option>`;
+
+      if (!batches.length) {
+        activeBatchId = null;
+        currentDebtors = [];
+        document.getElementById("trackerMeta").textContent = "No batch files in your account yet.";
+        document.getElementById("exportLink").style.display = "none";
+        ["cntQueued", "cntSent", "cntDelivered", "cntViewed", "cntClaimed", "cntMarked", "cntVerified", "cntFailed"]
+          .forEach(id => { document.getElementById(id).textContent = "0"; });
+        renderTrackerRows();
+        return;
+      }
+
+      const targetId = preferredId || activeBatchId || batches[0].id;
+      await loadBatchById(targetId);
+    }
+
+    function openSelectedBatch() {
+      const id = document.getElementById("batchSelect").value;
+      if (id) loadBatchById(Number(id));
+    }
+
     async function markPaid(debtorId) {
       const res = await fetch(`/api/debtors/${debtorId}/mark-paid`, { method: "POST" });
-      if (res.ok) await loadLatestBatch();
+      if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
     }
 
     async function verifyPaid(debtorId) {
       const res = await fetch(`/api/debtors/${debtorId}/verify`, { method: "POST" });
-      if (res.ok) await loadLatestBatch();
-    }
-
-    async function previewBatchData() {
-      const statusEl = document.getElementById("statusMsg");
-      statusEl.textContent = "Parsing and previewing rows...";
-      const fd = new FormData();
-      fd.append("text", document.getElementById("recipients").value);
-      const fileInput = document.getElementById("recipientFile");
-      if (fileInput && fileInput.files && fileInput.files[0]) {
-        fd.append("file", fileInput.files[0]);
-      }
-      const res = await fetch("/api/batches/preview-file", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        statusEl.textContent = data.detail?.message || data.detail || "Preview failed";
-        return;
-      }
-      renderPreview(data);
-      statusEl.textContent = `Preview ready: ${data.total_count} valid rows.`;
-    }
-
-    async function submitBatch(e) {
-      e.preventDefault();
-      const statusEl = document.getElementById("statusMsg");
-      statusEl.textContent = "Queueing batch...";
-      const res = await fetch("/api/batches/upload-file", { method: "POST", body: buildFormData() });
-      const data = await res.json();
-      if (!res.ok) {
-        statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
-        return;
-      }
-      statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients).`;
-      await loadLatestBatch();
+      if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
     }
 
     async function deleteMyData() {
       if (!confirm("Delete all your RupeeQ batches, recipient records, and sign you out?")) return;
       const res = await fetch("/api/account/delete-my-data", { method: "POST" });
-      if (res.ok) {
-        window.location.href = "/data-deletion";
-      }
+      if (res.ok) window.location.href = "/data-deletion";
     }
 
     async function logoutUser() {
@@ -543,9 +757,8 @@
       window.location.reload();
     }
 
-    if (document.getElementById("trackerBox")) {
-      loadLatestBatch();
-    }
+    updateDeckUI();
+    if (document.getElementById("trackerBox")) refreshAccountBatches();
   </script>
 </body>
 </html>

@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -45,7 +46,8 @@ ENV = os.getenv("ENVIRONMENT", "development").lower()
 MOCK_WHATSAPP = os.getenv("MOCK_WHATSAPP", "true").lower() == "true"
 GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v27.0")
 API_URL = f"https://graph.facebook.com/{GRAPH_VERSION}"
-DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "90"))
+RESPONSE_COLLECTION_DAYS = max(1, int(os.getenv("RESPONSE_COLLECTION_DAYS", "3")))
+DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", str(RESPONSE_COLLECTION_DAYS)))
 MAX_UPLOAD_BYTES = 2_000_000
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 
@@ -82,6 +84,7 @@ AMOUNT_RE = re.compile(r"(?<!\d)(?:₹\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})
 ALLOWED_INDUSTRIES = {"general", "banking", "healthcare", "accounting", "manufacturing"}
 ALLOWED_FREQUENCIES = {"one-time", "monthly", "6-monthly"}
 SEND_SEMAPHORE = asyncio.Semaphore(8)
+_LAST_PURGE_TS = 0.0
 
 
 def now() -> str:
@@ -99,6 +102,7 @@ def db() -> sqlite3.Connection:
 
 
 def purge_expired_data(retention_days: int = DATA_RETENTION_DAYS) -> None:
+    global _LAST_PURGE_TS
     if retention_days <= 0:
         return
     cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat(timespec="seconds")
@@ -106,10 +110,15 @@ def purge_expired_data(retention_days: int = DATA_RETENTION_DAYS) -> None:
         conn.execute("DELETE FROM batches WHERE created_at < ?", (cutoff,))
         conn.execute("DELETE FROM webhook_logs WHERE processed_at < ?", (cutoff,))
         conn.commit()
+    _LAST_PURGE_TS = time.monotonic()
+
+
+def maybe_purge_expired_data(min_interval_seconds: float = 300.0) -> None:
+    if (time.monotonic() - _LAST_PURGE_TS) >= min_interval_seconds:
+        purge_expired_data()
 
 
 def _ensure_marked_paid_constraint(conn: sqlite3.Connection) -> None:
-    """Rebuild debtors table if an existing DB was created without MARKED_PAID in its CHECK constraint."""
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='debtors'"
     ).fetchone()
@@ -487,6 +496,22 @@ def row_dict(row: sqlite3.Row) -> dict:
     return {key: row[key] for key in row.keys()}
 
 
+def enrich_batch_dict(batch: sqlite3.Row) -> dict:
+    d = row_dict(batch)
+    try:
+        created = datetime.fromisoformat(d["created_at"])
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+    except Exception:
+        created = datetime.now(timezone.utc)
+    expires = created + timedelta(days=RESPONSE_COLLECTION_DAYS)
+    remaining = max(0.0, (expires - datetime.now(timezone.utc)).total_seconds() / 86400.0)
+    d["collection_days"] = RESPONSE_COLLECTION_DAYS
+    d["collection_expires_at"] = expires.isoformat(timespec="seconds")
+    d["days_remaining"] = round(remaining, 1)
+    return d
+
+
 def summarize_debtors(debtors: list[dict]) -> dict[str, int]:
     counts = {
         "queued": 0,
@@ -646,6 +671,7 @@ def _queue_batch_from_text(
         "total_count": len(rows),
         "queued": len(rows),
         "errors": errors,
+        "collection_days": RESPONSE_COLLECTION_DAYS,
         "mock_whatsapp": MOCK_WHATSAPP,
     }
 
@@ -660,6 +686,7 @@ async def home(request: Request):
             "user": request.session.get("user"),
             "auth_error": request.query_params.get("auth"),
             "retention_days": DATA_RETENTION_DAYS,
+            "collection_days": RESPONSE_COLLECTION_DAYS,
         },
     )
 
@@ -721,7 +748,7 @@ async def data_deletion_status(code: str = ""):
       <li><strong>In-App Self-Service:</strong> Sign in to RupeeQ and use the <strong>Delete My Data</strong> option in your account controls.</li>
       <li><strong>Via Email:</strong> Send a request to <a href="mailto:kamalsoni3839@gmail.com">kamalsoni3839@gmail.com</a> with the subject <strong>"Data Deletion Request — RupeeQ"</strong>.</li>
     </ul>
-    <p>Standard retention: batch records and webhook logs are retained for up to <strong>{DATA_RETENTION_DAYS} days</strong> (or until deleted earlier by request).</p>
+    <p>Standard collection &amp; retention: batch files and responses are kept in your account for <strong>{RESPONSE_COLLECTION_DAYS} days</strong> (retention policy: <strong>{DATA_RETENTION_DAYS} days</strong>, or until deleted earlier by request).</p>
     <p><a href="/">← Back to RupeeQ</a> · <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-of-service">Terms of Service</a></p>
   </div>
 </body>
@@ -777,7 +804,13 @@ async def self_service_delete(request: Request, user=Depends(current_user)):
 async def health():
     with closing(db()) as conn:
         conn.execute("SELECT 1").fetchone()
-    return {"ok": True, "mock_whatsapp": MOCK_WHATSAPP, "env": ENV, "retention_days": DATA_RETENTION_DAYS}
+    return {
+        "ok": True,
+        "mock_whatsapp": MOCK_WHATSAPP,
+        "env": ENV,
+        "collection_days": RESPONSE_COLLECTION_DAYS,
+        "retention_days": DATA_RETENTION_DAYS,
+    }
 
 
 @app.post("/auth/logout")
@@ -845,34 +878,37 @@ async def upload_file(
 
 @app.get("/api/batches")
 async def list_batches(user=Depends(current_user)):
+    maybe_purge_expired_data()
     with closing(db()) as conn:
         rows = conn.execute(
-            "SELECT id, created_at, total_count, industry, template_name, submitter_phone FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 20",
+            "SELECT * FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 50",
             (user["id"],),
         ).fetchall()
-    return {"batches": [row_dict(r) for r in rows]}
+    return {"batches": [enrich_batch_dict(r) for r in rows]}
 
 
 @app.get("/api/batches/{batch_id}")
 async def get_batch(batch_id: int, user=Depends(current_user)):
+    maybe_purge_expired_data()
     with closing(db()) as conn:
         batch = conn.execute("SELECT * FROM batches WHERE id=? AND owner_meta_id=?", (batch_id, user["id"])).fetchone()
         if not batch:
             raise HTTPException(404, "Batch not found")
         rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch_id,)).fetchall()
     debtors = [row_dict(row) for row in rows]
-    return {"batch": row_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
+    return {"batch": enrich_batch_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
 
 
 @app.get("/api/latest-batch")
 async def latest_batch(user=Depends(current_user)):
+    maybe_purge_expired_data()
     with closing(db()) as conn:
         batch = conn.execute("SELECT * FROM batches WHERE owner_meta_id=? ORDER BY id DESC LIMIT 1", (user["id"],)).fetchone()
         if not batch:
             return {"batch": None, "debtors": [], "summary": summarize_debtors([])}
         rows = conn.execute("SELECT * FROM debtors WHERE batch_id=? ORDER BY id DESC", (batch["id"],)).fetchall()
     debtors = [row_dict(row) for row in rows]
-    return {"batch": row_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
+    return {"batch": enrich_batch_dict(batch), "debtors": debtors, "summary": summarize_debtors(debtors)}
 
 
 @app.post("/api/debtors/{debtor_id}/mark-paid")
