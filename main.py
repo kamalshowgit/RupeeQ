@@ -466,9 +466,17 @@ async def dispatch_batch(
     template_name: str | None,
     language: str,
 ) -> None:
+    print(
+        f"[dispatch_batch] starting batch={batch_id} count={len(refs)} "
+        f"template={template_name} lang={language}",
+        flush=True,
+    )
+
     async def _send_one(ref: str, row: dict) -> None:
         async with SEND_SEMAPHORE:
             err_msg: str | None = None
+            wamid: str | None = None
+            status = "FAILED"
             try:
                 wamid = await send_template(
                     to=row["phone_e164"],
@@ -482,9 +490,8 @@ async def dispatch_batch(
                 )
                 status = "SERVICE_SENT" if row["message_kind"] == "service" else "SENT"
             except Exception as exc:
-                wamid, status = None, "FAILED"
-                err_msg = str(exc)[:500]
-                print(f"WhatsApp send failed for {ref} (batch {batch_id}): {err_msg}")
+                err_msg = f"{type(exc).__name__}: {str(exc)}"[:500]
+                print(f"[dispatch_batch] FAILED {ref} (batch {batch_id}): {err_msg}", flush=True)
             with closing(db()) as conn:
                 conn.execute(
                     "UPDATE debtors SET wamid=?, status=?, last_error=?, updated_at=? WHERE payment_ref_id=?",
@@ -493,6 +500,7 @@ async def dispatch_batch(
                 conn.commit()
 
     await asyncio.gather(*(_send_one(ref, row) for ref, row in refs))
+    print(f"[dispatch_batch] finished batch={batch_id}", flush=True)
 
 
 async def notify_submitter(phone: str, debtor: str, amount: float | None, ref: str, upi_id: str) -> None:
@@ -502,7 +510,7 @@ async def notify_submitter(phone: str, debtor: str, amount: float | None, ref: s
             return
         await send_template(phone, debtor, amount, ref, upi_id, template_name=template)
     except Exception as exc:
-        print(f"Submitter notification failed for {ref}: {exc}")
+        print(f"Submitter notification failed for {ref}: {exc}", flush=True)
 
 
 def row_dict(row: sqlite3.Row) -> dict:
