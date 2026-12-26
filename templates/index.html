@@ -1,835 +1,835 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RupeeQ — WhatsApp Reminders &amp; Payment Tracking</title>
-  <link rel="icon" type="image/png" href="/static/App_Icon.png" />
-  <link rel="apple-touch-icon" href="/static/App_Icon.png" />
-  <style>
-    :root {
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
-      --border: #e2e8f0;
-      --accent: #0f766e;
-      --accent-soft: #f0fdfa;
-      --accent-hover: #115e59;
-      --danger: #b91c1c;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top, #ecfdf5 0%, var(--bg) 52%);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    .wrap {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 28px 18px 52px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 26px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 1.2rem;
-    }
-    .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      object-fit: cover;
-      display: block;
-    }
-    .badge {
-      display: inline-block;
-      font-size: 0.78rem;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      border: 1px solid #99f6e4;
-      margin-left: 8px;
-    }
-    h1 { font-size: 1.9rem; margin: 14px 0 10px; line-height: 1.2; }
-    .sub { color: var(--muted); margin: 0 0 22px; }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 11px;
-      padding: 11px 18px;
-      font-size: 0.94rem;
-      font-weight: 600;
-      text-decoration: none;
-      cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease;
-    }
-    .btn:hover { background: var(--accent-hover); }
-    .btn:active { transform: scale(0.98); }
-    .btn-secondary {
-      background: #f8fafc;
-      color: var(--text);
-      border: 1px solid #cbd5e1;
-    }
-    .btn-secondary:hover { background: #e2e8f0; }
-    .btn-danger {
-      background: #fff;
-      color: var(--danger);
-      border: 1px solid #fecaca;
-    }
-    .btn-danger:hover { background: #fef2f2; }
-    .notice {
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      background: #fef2f2;
-      color: var(--danger);
-      border: 1px solid #fecaca;
-      font-size: 0.92rem;
-    }
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RupeeQ — WhatsApp Reminders &amp; Payment Tracking</title>
+    <link rel="icon" type="image/png" href="/static/App_Icon.png" />
+    <link rel="apple-touch-icon" href="/static/App_Icon.png" />
+    <style>
+      :root {
+        --bg: #f1f5f9;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --accent: #0f766e;
+        --accent-soft: #f0fdfa;
+        --accent-hover: #115e59;
+        --danger: #b91c1c;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: radial-gradient(circle at top, #ecfdf5 0%, var(--bg) 52%);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 28px 18px 52px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 26px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 1.2rem;
+      }
+      .brand-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        object-fit: cover;
+        display: block;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid #99f6e4;
+        margin-left: 8px;
+      }
+      h1 { font-size: 1.9rem; margin: 14px 0 10px; line-height: 1.2; }
+      .sub { color: var(--muted); margin: 0 0 22px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 11px;
+        padding: 11px 18px;
+        font-size: 0.94rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform 0.12s ease, background 0.15s ease;
+      }
+      .btn:hover { background: var(--accent-hover); }
+      .btn:active { transform: scale(0.98); }
+      .btn-secondary {
+        background: #f8fafc;
+        color: var(--text);
+        border: 1px solid #cbd5e1;
+      }
+      .btn-secondary:hover { background: #e2e8f0; }
+      .btn-danger {
+        background: #fff;
+        color: var(--danger);
+        border: 1px solid #fecaca;
+      }
+      .btn-danger:hover { background: #fef2f2; }
+      .notice {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #fef2f2;
+        color: var(--danger);
+        border: 1px solid #fecaca;
+        font-size: 0.92rem;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .meta-note { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
 
-    .stepper-bar {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin: 18px 0 14px;
-    }
-    .step-pill {
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      color: var(--muted);
-      border-radius: 12px;
-      padding: 9px 10px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      text-align: center;
-      cursor: pointer;
-    }
-    .step-pill.active {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: #5eead4;
-    }
-    .step-pill.done {
-      background: #ecfdf5;
-      color: #065f46;
-      border-color: #a7f3d0;
-    }
+      .stepper-bar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin: 18px 0 14px;
+      }
+      .step-pill {
+        border: 1px solid var(--border);
+        background: #f8fafc;
+        color: var(--muted);
+        border-radius: 12px;
+        padding: 9px 10px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-align: center;
+        cursor: pointer;
+      }
+      .step-pill.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: #5eead4;
+      }
+      .step-pill.done {
+        background: #ecfdf5;
+        color: #065f46;
+        border-color: #a7f3d0;
+      }
 
-    .deck-viewport {
-      overflow: hidden;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      background: #f8fafc;
-      touch-action: pan-y;
-      user-select: none;
-    }
-    .deck-track {
-      display: flex;
-      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform;
-    }
-    .deck-track.dragging { transition: none; }
-    .slide-card {
-      flex: 0 0 100%;
-      padding: 24px;
-      background: #ffffff;
-    }
-    .slide-kicker {
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--accent);
-    }
-    .slide-title {
-      font-size: 1.28rem;
-      font-weight: 700;
-      margin: 4px 0 16px;
-    }
-    .two-col {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 16px;
-    }
-    label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 6px; }
-    input, textarea, select {
-      width: 100%;
-      padding: 11px 13px;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    input:focus, textarea:focus, select:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
-    }
-    textarea { min-height: 120px; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .deck-nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-top: 14px;
-    }
-    .status-msg {
-      margin-top: 12px;
-      min-height: 22px;
-      font-size: 0.92rem;
-      color: var(--accent);
-      font-weight: 600;
-    }
+      .deck-viewport {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: #f8fafc;
+        touch-action: pan-y;
+        user-select: none;
+      }
+      .deck-track {
+        display: flex;
+        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+      }
+      .deck-track.dragging { transition: none; }
+      .slide-card {
+        flex: 0 0 100%;
+        padding: 24px;
+        background: #ffffff;
+      }
+      .slide-kicker {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--accent);
+      }
+      .slide-title {
+        font-size: 1.28rem;
+        font-weight: 700;
+        margin: 4px 0 16px;
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 16px;
+      }
+      label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 6px; }
+      input, textarea, select {
+        width: 100%;
+        padding: 11px 13px;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        font-size: 0.95rem;
+        background: #fff;
+      }
+      input:focus, textarea:focus, select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+      }
+      textarea { min-height: 120px; font-family: ui-monospace, SFMono-Regular, monospace; }
+      .deck-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .status-msg {
+        margin-top: 12px;
+        min-height: 22px;
+        font-size: 0.92rem;
+        color: var(--accent);
+        font-weight: 600;
+      }
 
-    .preview-box {
-      margin-top: 22px;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      background: #fcfcfd;
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .stat {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-    .stat strong { display: block; font-size: 1.15rem; }
-    .stat span { font-size: 0.78rem; color: var(--muted); }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.88rem;
-      background: #fff;
-    }
-    th, td {
-      text-align: left;
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    th { background: #f8fafc; font-weight: 600; }
-    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
-    .err-list { color: var(--danger); font-size: 0.85rem; margin: 10px 0 0; padding-left: 18px; }
+      .preview-box {
+        margin-top: 22px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+        background: #fcfcfd;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .stat {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .stat strong { display: block; font-size: 1.15rem; }
+      .stat span { font-size: 0.78rem; color: var(--muted); }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+        background: #fff;
+      }
+      th, td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th { background: #f8fafc; font-weight: 600; }
+      .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+      .err-list { color: var(--danger); font-size: 0.85rem; margin: 10px 0 0; padding-left: 18px; }
 
-    footer.site-footer {
-      margin-top: 28px;
-      padding-top: 18px;
-      border-top: 1px solid var(--border);
-      text-align: center;
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-    footer.site-footer a {
-      color: var(--accent);
-      text-decoration: none;
-      margin: 0 6px;
-    }
-    footer.site-footer a:hover { text-decoration: underline; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    {% if not user %}
-      <div class="card">
-        <div class="brand">
-          <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
-          <span>RupeeQ</span>
-          {% if mock_whatsapp %}<span class="badge">Mock Send Enabled</span>{% endif %}
-        </div>
-        <h1>Your business, ready to reach &amp; collect.</h1>
-        <p class="sub">
-          Sign in with Meta to upload CSV, Excel, or text lists, collect responses for {{ collection_days }} days, and revisit any batch file in your account.
-        </p>
-        <a class="btn" href="/auth/meta/start">Continue with Meta →</a>
-        <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Account collection window: {{ collection_days }} days · Retention: {{ retention_days }} days.</p>
-
-        {% if auth_error %}
-          <div class="notice">
-            {% if auth_error == 'unconfigured' %}
-              Add META_APP_ID and META_APP_SECRET to your server environment to enable sign-in.
-            {% else %}
-              Meta sign-in could not be completed. Please try again.
-            {% endif %}
+      footer.site-footer {
+        margin-top: 28px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        text-align: center;
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+      footer.site-footer a {
+        color: var(--accent);
+        text-decoration: none;
+        margin: 0 6px;
+      }
+      footer.site-footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      {% if not user %}
+        <div class="card">
+          <div class="brand">
+            <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
+            <span>RupeeQ</span>
+            {% if mock_whatsapp %}<span class="badge">Mock Send Enabled</span>{% endif %}
           </div>
-        {% endif %}
-      </div>
-    {% else %}
-      <div class="card">
-        <div class="row">
-          <div>
-            <div class="brand">
-              <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
-              <span>RupeeQ</span>
-              {% if mock_whatsapp %}<span class="badge">Mock Send</span>{% endif %}
+          <h1>Your business, ready to reach &amp; collect.</h1>
+          <p class="sub">
+            Sign in with Meta to upload CSV, Excel, or text lists, collect responses for {{ collection_days }} days, and revisit any batch file in your account.
+          </p>
+          <a class="btn" href="/auth/meta/start">Continue with Meta →</a>
+          <p class="meta-note">Meta keeps your password. RupeeQ never sees it. Account collection window: {{ collection_days }} days · Retention: {{ retention_days }} days.</p>
+
+          {% if auth_error %}
+            <div class="notice">
+              {% if auth_error == 'unconfigured' %}
+                Add META_APP_ID and META_APP_SECRET to your server environment to enable sign-in.
+              {% else %}
+                Meta sign-in could not be completed. Please try again.
+              {% endif %}
             </div>
-            <div class="meta-note">Signed in as {{ user.name or user.id }} · {{ collection_days }}-day response collection window</div>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-danger" type="button" onclick="deleteMyData()">Delete My Data</button>
-            <button class="btn" style="background:#334155;" type="button" onclick="logoutUser()">Sign Out</button>
-          </div>
+          {% endif %}
         </div>
-
-        <div class="stepper-bar" id="stepperBar">
-          <button type="button" class="step-pill active" onclick="goToStep(0)">1. Sender &amp; UPI</button>
-          <button type="button" class="step-pill" onclick="goToStep(1)">2. Schedule &amp; Template</button>
-          <button type="button" class="step-pill" onclick="goToStep(2)">3. Recipients</button>
-          <button type="button" class="step-pill" onclick="goToStep(3)">4. Preview &amp; Send</button>
-        </div>
-
-        <form id="batchForm" onsubmit="submitBatch(event)">
-          <div class="deck-viewport" id="deckViewport">
-            <div class="deck-track" id="deckTrack">
-              <section class="slide-card">
-                <div class="slide-kicker">Step 1 of 4 · Swipe or click Next</div>
-                <div class="slide-title">Sender &amp; Payout Details</div>
-                <div class="two-col">
-                  <div>
-                    <label for="submitterPhone">Your 10-digit Mobile Number *</label>
-                    <input id="submitterPhone" name="submitter_phone" placeholder="9876543210" required />
-                  </div>
-                  <div>
-                    <label for="upiId">UPI ID (optional)</label>
-                    <input id="upiId" name="upi_id" placeholder="business@bank" />
-                  </div>
-                </div>
-              </section>
-
-              <section class="slide-card">
-                <div class="slide-kicker">Step 2 of 4 · Swipe or click Next</div>
-                <div class="slide-title">Reminder Cadence &amp; WhatsApp Template</div>
-                <div style="margin-bottom:16px;">
-                  <label for="metaTemplateSelect">Approved Meta Templates</label>
-                  <div style="display:flex;gap:8px;align-items:center;">
-                    <select id="metaTemplateSelect" onchange="applySelectedTemplate()">
-                      <option value="">Loading approved templates...</option>
-                    </select>
-                    <button class="btn btn-secondary" type="button" onclick="loadMetaTemplates()">Reload</button>
-                  </div>
-                  <div id="templatePreview" class="meta-note"></div>
-                </div>
-                <div class="two-col">
-                  <div>
-                    <label for="frequency">Frequency</label>
-                    <select id="frequency" name="frequency">
-                      <option value="one-time">one-time</option>
-                      <option value="monthly">monthly</option>
-                      <option value="6-monthly">6-monthly</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="industry">Industry</label>
-                    <select id="industry" name="industry">
-                      <option value="general">general</option>
-                      <option value="banking">banking</option>
-                      <option value="healthcare">healthcare</option>
-                      <option value="accounting">accounting</option>
-                      <option value="manufacturing">manufacturing</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="templateName">WhatsApp Template Name (optional)</label>
-                    <input id="templateName" name="template_name" placeholder="rupeeq_payment_reminder" />
-                  </div>
-                  <div>
-                    <label for="templateLanguage">Template Language Code</label>
-                    <input id="templateLanguage" name="template_language" value="en" placeholder="en or en_US" />
-                  </div>
-                </div>
-              </section>
-
-              <section class="slide-card">
-                <div class="slide-kicker">Step 3 of 4 · Swipe or click Next</div>
-                <div class="slide-title">Recipients Source (File or Paste)</div>
-                <div class="two-col">
-                  <div>
-                    <label for="recipientFile">Upload CSV, Excel (.xlsx/.xls), or TXT</label>
-                    <input id="recipientFile" type="file" accept=".csv,.xlsx,.xls,.txt" />
-                  </div>
-                  <div>
-                    <label for="recipients">Paste Lines (Name, Phone, optional Amount)</label>
-                    <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211"></textarea>
-                  </div>
-                </div>
-              </section>
-
-              <section class="slide-card">
-                <div class="slide-kicker">Step 4 of 4 · Final Check</div>
-                <div class="slide-title">Preview Complete Data &amp; Queue</div>
-                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-                  <button class="btn btn-secondary" type="button" onclick="previewBatchData()">Preview Complete Data</button>
-                  <button class="btn" type="submit">Queue Batch</button>
-                </div>
-                <div id="previewBox" class="preview-box" style="display:none;margin-top:0;">
-                  <div class="stats">
-                    <div class="stat"><strong id="statTotal">0</strong><span>Total</span></div>
-                    <div class="stat"><strong id="statPayment">0</strong><span>Payments</span></div>
-                    <div class="stat"><strong id="statService">0</strong><span>Notices</span></div>
-                    <div class="stat"><strong id="statAmount">₹0.00</strong><span>Total ₹</span></div>
-                  </div>
-                  <div class="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>#</th>
-                          <th>Name</th>
-                          <th>Phone</th>
-                          <th>Kind</th>
-                          <th>Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody id="previewBody"></tbody>
-                    </table>
-                  </div>
-                  <ul id="previewErrors" class="err-list"></ul>
-                </div>
-              </section>
-            </div>
-          </div>
-
-          <div class="deck-nav">
-            <button class="btn btn-secondary" type="button" id="prevBtn" onclick="prevStep()">← Previous</button>
-            <span class="meta-note" id="stepCounter" style="margin:0;">Card 1 of 4</span>
-            <button class="btn" type="button" id="nextBtn" onclick="nextStep()">Next →</button>
-          </div>
-          <div id="statusMsg" class="status-msg"></div>
-        </form>
-
-        <div id="trackerBox" class="preview-box" style="margin-top:26px;">
-          <div class="row" style="margin-bottom:12px;">
+      {% else %}
+        <div class="card">
+          <div class="row">
             <div>
-              <strong>My Account · Response &amp; Payment Collection ({{ collection_days }}-Day Window)</strong>
-              <div id="trackerMeta" class="meta-note" style="margin-top:2px;">Loading saved batch files...</div>
+              <div class="brand">
+                <img src="/static/App_Icon.png" alt="RupeeQ logo" class="brand-icon" />
+                <span>RupeeQ</span>
+                {% if mock_whatsapp %}<span class="badge">Mock Send</span>{% endif %}
+              </div>
+              <div class="meta-note">Signed in as {{ user.name or user.id }} · {{ collection_days }}-day response collection window</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <select id="batchSelect" onchange="openSelectedBatch()" style="width:auto;min-width:210px;padding:8px 10px;">
-                <option value="">Saved batch files</option>
-              </select>
-              <select id="statusFilter" onchange="renderTrackerRows()" style="width:auto;padding:8px 10px;">
-                <option value="all">All statuses</option>
-                <option value="PENDING_SEND">Queued</option>
-                <option value="SENT">Sent</option>
-                <option value="DELIVERED">Delivered</option>
-                <option value="READ">Viewed</option>
-                <option value="CLAIMED_PAID">Paid (Replied)</option>
-                <option value="MARKED_PAID">Paid marked by user</option>
-                <option value="VERIFIED_PAID">Verified paid</option>
-                <option value="FAILED">Failed</option>
-              </select>
-              <button class="btn btn-secondary" type="button" onclick="refreshAccountBatches()">Refresh</button>
-              <a id="exportLink" class="btn btn-secondary" href="#" style="display:none;">Export CSV</a>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="btn btn-danger" type="button" onclick="deleteMyData()">Delete My Data</button>
+              <button class="btn" style="background:#334155;" type="button" onclick="logoutUser()">Sign Out</button>
             </div>
           </div>
 
-          <div class="stats">
-            <div class="stat"><strong id="cntQueued">0</strong><span>Queued</span></div>
-            <div class="stat"><strong id="cntSent">0</strong><span>Sent</span></div>
-            <div class="stat"><strong id="cntDelivered">0</strong><span>Delivered</span></div>
-            <div class="stat"><strong id="cntViewed">0</strong><span>Viewed</span></div>
-            <div class="stat"><strong id="cntClaimed">0</strong><span>Paid (Reply)</span></div>
-            <div class="stat"><strong id="cntMarked">0</strong><span>Marked by User</span></div>
-            <div class="stat"><strong id="cntVerified">0</strong><span>Verified Paid</span></div>
-            <div class="stat"><strong id="cntFailed">0</strong><span>Failed</span></div>
+          <div class="stepper-bar" id="stepperBar">
+            <button type="button" class="step-pill active" onclick="goToStep(0)">1. Sender &amp; UPI</button>
+            <button type="button" class="step-pill" onclick="goToStep(1)">2. Schedule &amp; Template</button>
+            <button type="button" class="step-pill" onclick="goToStep(2)">3. Recipients</button>
+            <button type="button" class="step-pill" onclick="goToStep(3)">4. Preview &amp; Send</button>
           </div>
 
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Recipient</th>
-                  <th>Phone</th>
-                  <th>Amount</th>
-                  <th>Ref</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="trackerBody"></tbody>
-            </table>
+          <form id="batchForm" onsubmit="submitBatch(event)">
+            <div class="deck-viewport" id="deckViewport">
+              <div class="deck-track" id="deckTrack">
+                <section class="slide-card">
+                  <div class="slide-kicker">Step 1 of 4 · Swipe or click Next</div>
+                  <div class="slide-title">Sender &amp; Payout Details</div>
+                  <div class="two-col">
+                    <div>
+                      <label for="submitterPhone">Your 10-digit Mobile Number *</label>
+                      <input id="submitterPhone" name="submitter_phone" placeholder="9876543210" required />
+                    </div>
+                    <div>
+                      <label for="upiId">UPI ID (optional)</label>
+                      <input id="upiId" name="upi_id" placeholder="business@bank" />
+                    </div>
+                  </div>
+                </section>
+
+                <section class="slide-card">
+                  <div class="slide-kicker">Step 2 of 4 · Swipe or click Next</div>
+                  <div class="slide-title">Reminder Cadence &amp; WhatsApp Template</div>
+                  <div style="margin-bottom:16px;">
+                    <label for="metaTemplateSelect">Approved Meta Templates</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                      <select id="metaTemplateSelect" onchange="applySelectedTemplate()">
+                        <option value="">Loading approved templates...</option>
+                      </select>
+                      <button class="btn btn-secondary" type="button" onclick="loadMetaTemplates()">Reload</button>
+                    </div>
+                    <div id="templatePreview" class="meta-note"></div>
+                  </div>
+                  <div class="two-col">
+                    <div>
+                      <label for="frequency">Frequency</label>
+                      <select id="frequency" name="frequency">
+                        <option value="one-time">one-time</option>
+                        <option value="monthly">monthly</option>
+                        <option value="6-monthly">6-monthly</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="industry">Industry</label>
+                      <select id="industry" name="industry">
+                        <option value="general">general</option>
+                        <option value="banking">banking</option>
+                        <option value="healthcare">healthcare</option>
+                        <option value="accounting">accounting</option>
+                        <option value="manufacturing">manufacturing</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="templateName">WhatsApp Template Name (optional)</label>
+                      <input id="templateName" name="template_name" placeholder="rupeeq_payment_reminder" />
+                    </div>
+                    <div>
+                      <label for="templateLanguage">Template Language Code</label>
+                      <input id="templateLanguage" name="template_language" value="en" placeholder="en or en_US" />
+                    </div>
+                  </div>
+                </section>
+
+                <section class="slide-card">
+                  <div class="slide-kicker">Step 3 of 4 · Swipe or click Next</div>
+                  <div class="slide-title">Recipients Source (File or Paste)</div>
+                  <div class="two-col">
+                    <div>
+                      <label for="recipientFile">Upload CSV, Excel (.xlsx/.xls), or TXT</label>
+                      <input id="recipientFile" type="file" accept=".csv,.xlsx,.xls,.txt" />
+                    </div>
+                    <div>
+                      <label for="recipients">Paste Lines (Name, Phone, optional Amount)</label>
+                      <textarea id="recipients" name="text" placeholder="Ramesh Sharma, 9876543210, 1500&#10;Anita Verma, 9876543211"></textarea>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="slide-card">
+                  <div class="slide-kicker">Step 4 of 4 · Final Check</div>
+                  <div class="slide-title">Preview Complete Data &amp; Queue</div>
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                    <button class="btn btn-secondary" type="button" onclick="previewBatchData()">Preview Complete Data</button>
+                    <button class="btn" type="submit">Queue Batch</button>
+                  </div>
+                  <div id="previewBox" class="preview-box" style="display:none;margin-top:0;">
+                    <div class="stats">
+                      <div class="stat"><strong id="statTotal">0</strong><span>Total</span></div>
+                      <div class="stat"><strong id="statPayment">0</strong><span>Payments</span></div>
+                      <div class="stat"><strong id="statService">0</strong><span>Notices</span></div>
+                      <div class="stat"><strong id="statAmount">₹0.00</strong><span>Total ₹</span></div>
+                    </div>
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Phone</th>
+                            <th>Kind</th>
+                            <th>Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody id="previewBody"></tbody>
+                      </table>
+                    </div>
+                    <ul id="previewErrors" class="err-list"></ul>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div class="deck-nav">
+              <button class="btn btn-secondary" type="button" id="prevBtn" onclick="prevStep()">← Previous</button>
+              <span class="meta-note" id="stepCounter" style="margin:0;">Card 1 of 4</span>
+              <button class="btn" type="button" id="nextBtn" onclick="nextStep()">Next →</button>
+            </div>
+            <div id="statusMsg" class="status-msg"></div>
+          </form>
+
+          <div id="trackerBox" class="preview-box" style="margin-top:26px;">
+            <div class="row" style="margin-bottom:12px;">
+              <div>
+                <strong>My Account · Response &amp; Payment Collection ({{ collection_days }}-Day Window)</strong>
+                <div id="trackerMeta" class="meta-note" style="margin-top:2px;">Loading saved batch files...</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select id="batchSelect" onchange="openSelectedBatch()" style="width:auto;min-width:210px;padding:8px 10px;">
+                  <option value="">Saved batch files</option>
+                </select>
+                <select id="statusFilter" onchange="renderTrackerRows()" style="width:auto;padding:8px 10px;">
+                  <option value="all">All statuses</option>
+                  <option value="PENDING_SEND">Queued</option>
+                  <option value="SENT">Sent</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="READ">Viewed</option>
+                  <option value="CLAIMED_PAID">Paid (Replied)</option>
+                  <option value="MARKED_PAID">Paid marked by user</option>
+                  <option value="VERIFIED_PAID">Verified paid</option>
+                  <option value="FAILED">Failed</option>
+                </select>
+                <button class="btn btn-secondary" type="button" onclick="refreshAccountBatches()">Refresh</button>
+                <a id="exportLink" class="btn btn-secondary" href="#" style="display:none;">Export CSV</a>
+              </div>
+            </div>
+
+            <div class="stats">
+              <div class="stat"><strong id="cntQueued">0</strong><span>Queued</span></div>
+              <div class="stat"><strong id="cntSent">0</strong><span>Sent</span></div>
+              <div class="stat"><strong id="cntDelivered">0</strong><span>Delivered</span></div>
+              <div class="stat"><strong id="cntViewed">0</strong><span>Viewed</span></div>
+              <div class="stat"><strong id="cntClaimed">0</strong><span>Paid (Reply)</span></div>
+              <div class="stat"><strong id="cntMarked">0</strong><span>Marked by User</span></div>
+              <div class="stat"><strong id="cntVerified">0</strong><span>Verified Paid</span></div>
+              <div class="stat"><strong id="cntFailed">0</strong><span>Failed</span></div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Recipient</th>
+                    <th>Phone</th>
+                    <th>Amount</th>
+                    <th>Ref</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="trackerBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
-    {% endif %}
+      {% endif %}
 
-    <footer class="site-footer">
-      <span>© 2026 RupeeQ</span>
-      <a href="/privacy-policy">Privacy Policy</a>
-      <a href="/terms-of-service">Terms of Service</a>
-      <a href="/data-deletion">Data Deletion</a>
-      <a href="mailto:kamalsoni3839@gmail.com">kamalsoni3839@gmail.com</a>
-    </footer>
-  </div>
+      <footer class="site-footer">
+        <span>© 2026 RupeeQ</span>
+        <a href="/privacy-policy">Privacy Policy</a>
+        <a href="/terms-of-service">Terms of Service</a>
+        <a href="/data-deletion">Data Deletion</a>
+        <a href="mailto:Jinalsoni3581@gmail.com ">Jinalsoni3581@gmail.com</a>
+      </footer>
+    </div>
 
-  <script>
-    const TOTAL_STEPS = 4;
-    let currentStep = 0;
-    let dragStartX = null;
-    let dragDeltaX = 0;
-    let activeBatchId = null;
-    let currentDebtors = [];
-    let loadedTemplates = [];
+    <script>
+      const TOTAL_STEPS = 4;
+      let currentStep = 0;
+      let dragStartX = null;
+      let dragDeltaX = 0;
+      let activeBatchId = null;
+      let currentDebtors = [];
+      let loadedTemplates = [];
 
-    const STATUS_LABELS = {
-      PENDING_SEND: "Queued",
-      SENT: "Sent",
-      SERVICE_SENT: "Service Sent",
-      DELIVERED: "Delivered",
-      READ: "Viewed",
-      CLAIMED_PAID: "Paid (User Replied)",
-      MARKED_PAID: "Paid marked by user",
-      VERIFIED_PAID: "Verified paid",
-      FAILED: "Failed"
-    };
+      const STATUS_LABELS = {
+        PENDING_SEND: "Queued",
+        SENT: "Sent",
+        SERVICE_SENT: "Service Sent",
+        DELIVERED: "Delivered",
+        READ: "Viewed",
+        CLAIMED_PAID: "Paid (User Replied)",
+        MARKED_PAID: "Paid marked by user",
+        VERIFIED_PAID: "Verified paid",
+        FAILED: "Failed"
+      };
 
-    function escapeHtml(val) {
-      return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
+      function escapeHtml(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
 
-    function validateStep(stepIdx) {
-      if (stepIdx === 0) {
-        const phone = document.getElementById("submitterPhone").value.replace(/\D/g, "");
-        if (!/^(?:91)?[6-9]\d{9}$/.test(phone)) {
-          document.getElementById("statusMsg").textContent = "Enter a valid 10-digit Indian mobile number on Step 1.";
-          return false;
+      function validateStep(stepIdx) {
+        if (stepIdx === 0) {
+          const phone = document.getElementById("submitterPhone").value.replace(/\D/g, "");
+          if (!/^(?:91)?[6-9]\d{9}$/.test(phone)) {
+            document.getElementById("statusMsg").textContent = "Enter a valid 10-digit Indian mobile number on Step 1.";
+            return false;
+          }
+        }
+        if (stepIdx === 2) {
+          const hasFile = Boolean(document.getElementById("recipientFile")?.files?.[0]);
+          const hasText = Boolean(document.getElementById("recipients")?.value.trim());
+          if (!hasFile && !hasText) {
+            document.getElementById("statusMsg").textContent = "Upload a file or paste at least one recipient on Step 3.";
+            return false;
+          }
+        }
+        document.getElementById("statusMsg").textContent = "";
+        return true;
+      }
+
+      function updateDeckUI() {
+        const track = document.getElementById("deckTrack");
+        if (!track) return;
+        track.style.transform = `translateX(-${currentStep * 100}%)`;
+        document.querySelectorAll("#stepperBar .step-pill").forEach((pill, i) => {
+          pill.classList.toggle("active", i === currentStep);
+          pill.classList.toggle("done", i < currentStep);
+        });
+        document.getElementById("stepCounter").textContent = `Card ${currentStep + 1} of ${TOTAL_STEPS}`;
+        document.getElementById("prevBtn").disabled = currentStep === 0;
+        document.getElementById("nextBtn").style.display = currentStep === TOTAL_STEPS - 1 ? "none" : "inline-flex";
+      }
+
+      function goToStep(stepIdx) {
+        if (stepIdx > currentStep && !validateStep(currentStep)) return;
+        currentStep = Math.max(0, Math.min(TOTAL_STEPS - 1, stepIdx));
+        updateDeckUI();
+        if (currentStep === 3) previewBatchData(true);
+      }
+
+      function nextStep() { goToStep(currentStep + 1); }
+      function prevStep() { goToStep(currentStep - 1); }
+
+      (function initSwipe() {
+        const viewport = document.getElementById("deckViewport");
+        const track = document.getElementById("deckTrack");
+        if (!viewport || !track) return;
+
+        viewport.addEventListener("pointerdown", (e) => {
+          if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "LABEL"].includes(e.target.tagName)) return;
+          dragStartX = e.clientX;
+          dragDeltaX = 0;
+          track.classList.add("dragging");
+        });
+
+        window.addEventListener("pointermove", (e) => {
+          if (dragStartX === null) return;
+          dragDeltaX = e.clientX - dragStartX;
+          const pct = (dragDeltaX / viewport.clientWidth) * 100;
+          track.style.transform = `translateX(${-currentStep * 100 + pct}%)`;
+        });
+
+        window.addEventListener("pointerup", () => {
+          if (dragStartX === null) return;
+          track.classList.remove("dragging");
+          if (dragDeltaX < -70 && currentStep < TOTAL_STEPS - 1) goToStep(currentStep + 1);
+          else if (dragDeltaX > 70 && currentStep > 0) goToStep(currentStep - 1);
+          else updateDeckUI();
+          dragStartX = null;
+          dragDeltaX = 0;
+        });
+      })();
+
+      async function loadMetaTemplates() {
+        const select = document.getElementById("metaTemplateSelect");
+        const preview = document.getElementById("templatePreview");
+        if (!select) return;
+        select.innerHTML = `<option value="">Loading approved templates...</option>`;
+        try {
+          const res = await fetch("/api/whatsapp/templates");
+          if (!res.ok) {
+            select.innerHTML = `<option value="">Could not load templates (enter manually below)</option>`;
+            return;
+          }
+          const data = await res.json();
+          loadedTemplates = data.templates || [];
+          if (!loadedTemplates.length) {
+            select.innerHTML = `<option value="">No approved templates found</option>`;
+            if (preview) preview.textContent = "Create an approved 4-variable Utility template in WhatsApp Manager, then click Reload.";
+            return;
+          }
+          select.innerHTML =
+            `<option value="">-- Select an approved template --</option>` +
+            loadedTemplates.map((t, idx) =>
+              `<option value="${idx}">${escapeHtml(t.name)} (${escapeHtml(t.language)}) · ${t.body_vars} vars · ${escapeHtml(t.category)}</option>`
+            ).join("");
+        } catch {
+          select.innerHTML = `<option value="">Error loading templates</option>`;
         }
       }
-      if (stepIdx === 2) {
-        const hasFile = Boolean(document.getElementById("recipientFile")?.files?.[0]);
-        const hasText = Boolean(document.getElementById("recipients")?.value.trim());
-        if (!hasFile && !hasText) {
-          document.getElementById("statusMsg").textContent = "Upload a file or paste at least one recipient on Step 3.";
-          return false;
-        }
-      }
-      document.getElementById("statusMsg").textContent = "";
-      return true;
-    }
 
-    function updateDeckUI() {
-      const track = document.getElementById("deckTrack");
-      if (!track) return;
-      track.style.transform = `translateX(-${currentStep * 100}%)`;
-      document.querySelectorAll("#stepperBar .step-pill").forEach((pill, i) => {
-        pill.classList.toggle("active", i === currentStep);
-        pill.classList.toggle("done", i < currentStep);
-      });
-      document.getElementById("stepCounter").textContent = `Card ${currentStep + 1} of ${TOTAL_STEPS}`;
-      document.getElementById("prevBtn").disabled = currentStep === 0;
-      document.getElementById("nextBtn").style.display = currentStep === TOTAL_STEPS - 1 ? "none" : "inline-flex";
-    }
-
-    function goToStep(stepIdx) {
-      if (stepIdx > currentStep && !validateStep(currentStep)) return;
-      currentStep = Math.max(0, Math.min(TOTAL_STEPS - 1, stepIdx));
-      updateDeckUI();
-      if (currentStep === 3) previewBatchData(true);
-    }
-
-    function nextStep() { goToStep(currentStep + 1); }
-    function prevStep() { goToStep(currentStep - 1); }
-
-    (function initSwipe() {
-      const viewport = document.getElementById("deckViewport");
-      const track = document.getElementById("deckTrack");
-      if (!viewport || !track) return;
-
-      viewport.addEventListener("pointerdown", (e) => {
-        if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "LABEL"].includes(e.target.tagName)) return;
-        dragStartX = e.clientX;
-        dragDeltaX = 0;
-        track.classList.add("dragging");
-      });
-
-      window.addEventListener("pointermove", (e) => {
-        if (dragStartX === null) return;
-        dragDeltaX = e.clientX - dragStartX;
-        const pct = (dragDeltaX / viewport.clientWidth) * 100;
-        track.style.transform = `translateX(${-currentStep * 100 + pct}%)`;
-      });
-
-      window.addEventListener("pointerup", () => {
-        if (dragStartX === null) return;
-        track.classList.remove("dragging");
-        if (dragDeltaX < -70 && currentStep < TOTAL_STEPS - 1) goToStep(currentStep + 1);
-        else if (dragDeltaX > 70 && currentStep > 0) goToStep(currentStep - 1);
-        else updateDeckUI();
-        dragStartX = null;
-        dragDeltaX = 0;
-      });
-    })();
-
-    async function loadMetaTemplates() {
-      const select = document.getElementById("metaTemplateSelect");
-      const preview = document.getElementById("templatePreview");
-      if (!select) return;
-      select.innerHTML = `<option value="">Loading approved templates...</option>`;
-      try {
-        const res = await fetch("/api/whatsapp/templates");
-        if (!res.ok) {
-          select.innerHTML = `<option value="">Could not load templates (enter manually below)</option>`;
+      function applySelectedTemplate() {
+        const select = document.getElementById("metaTemplateSelect");
+        const preview = document.getElementById("templatePreview");
+        if (!select) return;
+        const idx = select.value;
+        if (idx === "") {
+          if (preview) preview.textContent = "";
           return;
         }
-        const data = await res.json();
-        loadedTemplates = data.templates || [];
-        if (!loadedTemplates.length) {
-          select.innerHTML = `<option value="">No approved templates found</option>`;
-          if (preview) preview.textContent = "Create an approved 4-variable Utility template in WhatsApp Manager, then click Reload.";
-          return;
+        const t = loadedTemplates[Number(idx)];
+        if (!t) return;
+        document.getElementById("templateName").value = t.name || "";
+        document.getElementById("templateLanguage").value = t.language || "en";
+        if (preview) {
+          const varNote = t.body_vars === 4 ? "Matches 4-var payload" : `Warning: ${t.body_vars} vars (payload sends 4)`;
+          preview.textContent = `${varNote}${t.body_preview ? ` · Preview: ${t.body_preview}` : ""}`;
         }
-        select.innerHTML =
-          `<option value="">-- Select an approved template --</option>` +
-          loadedTemplates.map((t, idx) =>
-            `<option value="${idx}">${escapeHtml(t.name)} (${escapeHtml(t.language)}) · ${t.body_vars} vars · ${escapeHtml(t.category)}</option>`
-          ).join("");
-      } catch {
-        select.innerHTML = `<option value="">Error loading templates</option>`;
       }
-    }
 
-    function applySelectedTemplate() {
-      const select = document.getElementById("metaTemplateSelect");
-      const preview = document.getElementById("templatePreview");
-      if (!select) return;
-      const idx = select.value;
-      if (idx === "") {
-        if (preview) preview.textContent = "";
-        return;
+      function buildFormData() {
+        const fd = new FormData();
+        fd.append("submitter_phone", document.getElementById("submitterPhone").value.trim());
+        fd.append("upi_id", document.getElementById("upiId").value.trim());
+        fd.append("frequency", document.getElementById("frequency").value);
+        fd.append("industry", document.getElementById("industry").value);
+        fd.append("template_name", document.getElementById("templateName").value.trim());
+        fd.append("template_language", document.getElementById("templateLanguage").value.trim() || "en");
+        fd.append("text", document.getElementById("recipients").value);
+        const fileInput = document.getElementById("recipientFile");
+        if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
+        return fd;
       }
-      const t = loadedTemplates[Number(idx)];
-      if (!t) return;
-      document.getElementById("templateName").value = t.name || "";
-      document.getElementById("templateLanguage").value = t.language || "en";
-      if (preview) {
-        const varNote = t.body_vars === 4 ? "Matches 4-var payload" : `Warning: ${t.body_vars} vars (payload sends 4)`;
-        preview.textContent = `${varNote}${t.body_preview ? ` · Preview: ${t.body_preview}` : ""}`;
-      }
-    }
 
-    function buildFormData() {
-      const fd = new FormData();
-      fd.append("submitter_phone", document.getElementById("submitterPhone").value.trim());
-      fd.append("upi_id", document.getElementById("upiId").value.trim());
-      fd.append("frequency", document.getElementById("frequency").value);
-      fd.append("industry", document.getElementById("industry").value);
-      fd.append("template_name", document.getElementById("templateName").value.trim());
-      fd.append("template_language", document.getElementById("templateLanguage").value.trim() || "en");
-      fd.append("text", document.getElementById("recipients").value);
-      const fileInput = document.getElementById("recipientFile");
-      if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
-      return fd;
-    }
+      function renderPreview(data) {
+        const box = document.getElementById("previewBox");
+        const tbody = document.getElementById("previewBody");
+        const errList = document.getElementById("previewErrors");
+        box.style.display = "block";
+        document.getElementById("statTotal").textContent = data.total_count ?? 0;
+        document.getElementById("statPayment").textContent = data.payment_count ?? 0;
+        document.getElementById("statService").textContent = data.service_count ?? 0;
+        const amt = Number(data.total_amount || 0);
+        document.getElementById("statAmount").textContent = `₹${amt.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-    function renderPreview(data) {
-      const box = document.getElementById("previewBox");
-      const tbody = document.getElementById("previewBody");
-      const errList = document.getElementById("previewErrors");
-      box.style.display = "block";
-      document.getElementById("statTotal").textContent = data.total_count ?? 0;
-      document.getElementById("statPayment").textContent = data.payment_count ?? 0;
-      document.getElementById("statService").textContent = data.service_count ?? 0;
-      const amt = Number(data.total_amount || 0);
-      document.getElementById("statAmount").textContent = `₹${amt.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-      tbody.innerHTML = (data.rows || []).map((r, i) => `
-        <tr>
-          <td>${i + 1}</td>
-          <td>${escapeHtml(r.name)}</td>
-          <td>${escapeHtml(r.phone_e164)}</td>
-          <td>${escapeHtml(r.message_kind)}</td>
-          <td>${r.amount == null ? "—" : `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}</td>
-        </tr>
-      `).join("");
-      errList.innerHTML = (data.errors || []).map(err => `<li>${escapeHtml(err)}</li>`).join("");
-    }
-
-    async function previewBatchData(silent = false) {
-      const statusEl = document.getElementById("statusMsg");
-      const fd = new FormData();
-      fd.append("text", document.getElementById("recipients").value);
-      const fileInput = document.getElementById("recipientFile");
-      if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
-      const res = await fetch("/api/batches/preview-file", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        if (!silent) statusEl.textContent = data.detail?.message || data.detail || "Preview failed";
-        return;
-      }
-      renderPreview(data);
-      if (!silent) statusEl.textContent = `Preview ready: ${data.total_count} valid rows.`;
-    }
-
-    async function submitBatch(e) {
-      e.preventDefault();
-      if (!validateStep(0) || !validateStep(2)) return;
-      const statusEl = document.getElementById("statusMsg");
-      statusEl.textContent = "Queueing batch...";
-      const res = await fetch("/api/batches/upload-file", { method: "POST", body: buildFormData() });
-      const data = await res.json();
-      if (!res.ok) {
-        statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
-        return;
-      }
-      statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients) · open for ${data.collection_days} days.`;
-      activeBatchId = data.batch_id;
-      await refreshAccountBatches(data.batch_id);
-    }
-
-    function renderTrackerRows() {
-      const filter = document.getElementById("statusFilter").value;
-      const tbody = document.getElementById("trackerBody");
-      const rows = currentDebtors.filter(d => {
-        if (filter === "all") return true;
-        if (filter === "SENT") return d.status === "SENT" || d.status === "SERVICE_SENT";
-        return d.status === filter;
-      });
-      if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="6" style="color:#64748b;">No recipients in this status.</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = rows.map(d => {
-        const label = STATUS_LABELS[d.status] || d.status;
-        const amt = d.amount == null ? "Service" : `₹${Number(d.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
-        const canMark = d.status !== "MARKED_PAID" && d.status !== "VERIFIED_PAID";
-        const canVerify = d.status !== "VERIFIED_PAID";
-        return `
+        tbody.innerHTML = (data.rows || []).map((r, i) => `
           <tr>
-            <td>${escapeHtml(d.name)}</td>
-            <td>${escapeHtml(d.phone_e164)}</td>
-            <td>${escapeHtml(amt)}</td>
-            <td><code>${escapeHtml(d.payment_ref_id)}</code></td>
-            <td>
-              <strong>${escapeHtml(label)}</strong>
-              ${d.last_error ? `<div style="color:#b91c1c;font-size:0.78rem;">${escapeHtml(d.last_error)}</div>` : ""}
-            </td>
-            <td style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${canMark ? `<button class="btn btn-secondary" style="padding:6px 10px;font-size:0.8rem;" onclick="markPaid(${d.id})">Mark Paid</button>` : ""}
-              ${canVerify ? `<button class="btn" style="padding:6px 10px;font-size:0.8rem;" onclick="verifyPaid(${d.id})">Verify</button>` : "—"}
-            </td>
+            <td>${i + 1}</td>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.phone_e164)}</td>
+            <td>${escapeHtml(r.message_kind)}</td>
+            <td>${r.amount == null ? "—" : `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}</td>
           </tr>
-        `;
-      }).join("");
-    }
-
-    async function loadBatchById(batchId) {
-      if (!batchId) return;
-      const res = await fetch(`/api/batches/${batchId}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      activeBatchId = data.batch.id;
-      currentDebtors = data.debtors || [];
-      document.getElementById("batchSelect").value = String(data.batch.id);
-      document.getElementById("trackerMeta").textContent =
-        `Batch #${data.batch.id} · ${data.batch.total_count} recipients · ${data.batch.days_remaining}d left in ${data.batch.collection_days}-day window`;
-      const exportLink = document.getElementById("exportLink");
-      exportLink.href = `/api/batches/${data.batch.id}/export`;
-      exportLink.style.display = "inline-flex";
-
-      const s = data.summary || {};
-      document.getElementById("cntQueued").textContent = s.queued ?? 0;
-      document.getElementById("cntSent").textContent = s.sent ?? 0;
-      document.getElementById("cntDelivered").textContent = s.delivered ?? 0;
-      document.getElementById("cntViewed").textContent = s.viewed ?? 0;
-      document.getElementById("cntClaimed").textContent = s.claimed_paid ?? 0;
-      document.getElementById("cntMarked").textContent = s.marked_paid ?? 0;
-      document.getElementById("cntVerified").textContent = s.verified_paid ?? 0;
-      document.getElementById("cntFailed").textContent = s.failed ?? 0;
-      renderTrackerRows();
-    }
-
-    async function refreshAccountBatches(preferredId = null) {
-      const res = await fetch("/api/batches");
-      if (!res.ok) return;
-      const data = await res.json();
-      const batches = data.batches || [];
-      const select = document.getElementById("batchSelect");
-      select.innerHTML = batches.length
-        ? batches.map(b => `<option value="${b.id}">Batch #${b.id} (${b.total_count} · ${b.days_remaining}d left)</option>`).join("")
-        : `<option value="">No saved batch files</option>`;
-
-      if (!batches.length) {
-        activeBatchId = null;
-        currentDebtors = [];
-        document.getElementById("trackerMeta").textContent = "No batch files in your account yet.";
-        document.getElementById("exportLink").style.display = "none";
-        ["cntQueued", "cntSent", "cntDelivered", "cntViewed", "cntClaimed", "cntMarked", "cntVerified", "cntFailed"]
-          .forEach(id => { document.getElementById(id).textContent = "0"; });
-        renderTrackerRows();
-        return;
+        `).join("");
+        errList.innerHTML = (data.errors || []).map(err => `<li>${escapeHtml(err)}</li>`).join("");
       }
 
-      const targetId = preferredId || activeBatchId || batches[0].id;
-      await loadBatchById(targetId);
-    }
+      async function previewBatchData(silent = false) {
+        const statusEl = document.getElementById("statusMsg");
+        const fd = new FormData();
+        fd.append("text", document.getElementById("recipients").value);
+        const fileInput = document.getElementById("recipientFile");
+        if (fileInput && fileInput.files && fileInput.files[0]) fd.append("file", fileInput.files[0]);
+        const res = await fetch("/api/batches/preview-file", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          if (!silent) statusEl.textContent = data.detail?.message || data.detail || "Preview failed";
+          return;
+        }
+        renderPreview(data);
+        if (!silent) statusEl.textContent = `Preview ready: ${data.total_count} valid rows.`;
+      }
 
-    function openSelectedBatch() {
-      const id = document.getElementById("batchSelect").value;
-      if (id) loadBatchById(Number(id));
-    }
+      async function submitBatch(e) {
+        e.preventDefault();
+        if (!validateStep(0) || !validateStep(2)) return;
+        const statusEl = document.getElementById("statusMsg");
+        statusEl.textContent = "Queueing batch...";
+        const res = await fetch("/api/batches/upload-file", { method: "POST", body: buildFormData() });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = data.detail?.message || data.detail || "Upload failed";
+          return;
+        }
+        statusEl.textContent = `Batch #${data.batch_id} queued (${data.queued} recipients) · open for ${data.collection_days} days.`;
+        activeBatchId = data.batch_id;
+        await refreshAccountBatches(data.batch_id);
+      }
 
-    async function markPaid(debtorId) {
-      const res = await fetch(`/api/debtors/${debtorId}/mark-paid`, { method: "POST" });
-      if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
-    }
+      function renderTrackerRows() {
+        const filter = document.getElementById("statusFilter").value;
+        const tbody = document.getElementById("trackerBody");
+        const rows = currentDebtors.filter(d => {
+          if (filter === "all") return true;
+          if (filter === "SENT") return d.status === "SENT" || d.status === "SERVICE_SENT";
+          return d.status === filter;
+        });
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="6" style="color:#64748b;">No recipients in this status.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map(d => {
+          const label = STATUS_LABELS[d.status] || d.status;
+          const amt = d.amount == null ? "Service" : `₹${Number(d.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+          const canMark = d.status !== "MARKED_PAID" && d.status !== "VERIFIED_PAID";
+          const canVerify = d.status !== "VERIFIED_PAID";
+          return `
+            <tr>
+              <td>${escapeHtml(d.name)}</td>
+              <td>${escapeHtml(d.phone_e164)}</td>
+              <td>${escapeHtml(amt)}</td>
+              <td><code>${escapeHtml(d.payment_ref_id)}</code></td>
+              <td>
+                <strong>${escapeHtml(label)}</strong>
+                ${d.last_error ? `<div style="color:#b91c1c;font-size:0.78rem;">${escapeHtml(d.last_error)}</div>` : ""}
+              </td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${canMark ? `<button class="btn btn-secondary" style="padding:6px 10px;font-size:0.8rem;" onclick="markPaid(${d.id})">Mark Paid</button>` : ""}
+                ${canVerify ? `<button class="btn" style="padding:6px 10px;font-size:0.8rem;" onclick="verifyPaid(${d.id})">Verify</button>` : "—"}
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
 
-    async function verifyPaid(debtorId) {
-      const res = await fetch(`/api/debtors/${debtorId}/verify`, { method: "POST" });
-      if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
-    }
+      async function loadBatchById(batchId) {
+        if (!batchId) return;
+        const res = await fetch(`/api/batches/${batchId}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        activeBatchId = data.batch.id;
+        currentDebtors = data.debtors || [];
+        document.getElementById("batchSelect").value = String(data.batch.id);
+        document.getElementById("trackerMeta").textContent =
+          `Batch #${data.batch.id} · ${data.batch.total_count} recipients · ${data.batch.days_remaining}d left in ${data.batch.collection_days}-day window`;
+        const exportLink = document.getElementById("exportLink");
+        exportLink.href = `/api/batches/${data.batch.id}/export`;
+        exportLink.style.display = "inline-flex";
 
-    async function deleteMyData() {
-      if (!confirm("Delete all your RupeeQ batches, recipient records, and sign you out?")) return;
-      const res = await fetch("/api/account/delete-my-data", { method: "POST" });
-      if (res.ok) window.location.href = "/data-deletion";
-    }
+        const s = data.summary || {};
+        document.getElementById("cntQueued").textContent = s.queued ?? 0;
+        document.getElementById("cntSent").textContent = s.sent ?? 0;
+        document.getElementById("cntDelivered").textContent = s.delivered ?? 0;
+        document.getElementById("cntViewed").textContent = s.viewed ?? 0;
+        document.getElementById("cntClaimed").textContent = s.claimed_paid ?? 0;
+        document.getElementById("cntMarked").textContent = s.marked_paid ?? 0;
+        document.getElementById("cntVerified").textContent = s.verified_paid ?? 0;
+        document.getElementById("cntFailed").textContent = s.failed ?? 0;
+        renderTrackerRows();
+      }
 
-    async function logoutUser() {
-      await fetch("/auth/logout", { method: "POST" });
-      window.location.reload();
-    }
+      async function refreshAccountBatches(preferredId = null) {
+        const res = await fetch("/api/batches");
+        if (!res.ok) return;
+        const data = await res.json();
+        const batches = data.batches || [];
+        const select = document.getElementById("batchSelect");
+        select.innerHTML = batches.length
+          ? batches.map(b => `<option value="${b.id}">Batch #${b.id} (${b.total_count} · ${b.days_remaining}d left)</option>`).join("")
+          : `<option value="">No saved batch files</option>`;
 
-    updateDeckUI();
-    if (document.getElementById("trackerBox")) {
-      refreshAccountBatches();
-      loadMetaTemplates();
-    }
-  </script>
-</body>
-</html>
+        if (!batches.length) {
+          activeBatchId = null;
+          currentDebtors = [];
+          document.getElementById("trackerMeta").textContent = "No batch files in your account yet.";
+          document.getElementById("exportLink").style.display = "none";
+          ["cntQueued", "cntSent", "cntDelivered", "cntViewed", "cntClaimed", "cntMarked", "cntVerified", "cntFailed"]
+            .forEach(id => { document.getElementById(id).textContent = "0"; });
+          renderTrackerRows();
+          return;
+        }
+
+        const targetId = preferredId || activeBatchId || batches[0].id;
+        await loadBatchById(targetId);
+      }
+
+      function openSelectedBatch() {
+        const id = document.getElementById("batchSelect").value;
+        if (id) loadBatchById(Number(id));
+      }
+
+      async function markPaid(debtorId) {
+        const res = await fetch(`/api/debtors/${debtorId}/mark-paid`, { method: "POST" });
+        if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
+      }
+
+      async function verifyPaid(debtorId) {
+        const res = await fetch(`/api/debtors/${debtorId}/verify`, { method: "POST" });
+        if (res.ok && activeBatchId) await loadBatchById(activeBatchId);
+      }
+
+      async function deleteMyData() {
+        if (!confirm("Delete all your RupeeQ batches, recipient records, and sign you out?")) return;
+        const res = await fetch("/api/account/delete-my-data", { method: "POST" });
+        if (res.ok) window.location.href = "/data-deletion";
+      }
+
+      async function logoutUser() {
+        await fetch("/auth/logout", { method: "POST" });
+        window.location.reload();
+      }
+
+      updateDeckUI();
+      if (document.getElementById("trackerBox")) {
+        refreshAccountBatches();
+        loadMetaTemplates();
+      }
+    </script>
+  </body>
+  </html>
