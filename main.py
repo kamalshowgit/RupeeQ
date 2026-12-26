@@ -33,10 +33,8 @@ from meta_auth import router as meta_auth_router
 
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "static"
-UPLOADS_DIR = STATIC_DIR / "uploads"
 TEMPLATES_DIR = ROOT / "templates"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
-UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = os.getenv("DATABASE_PATH", str(ROOT / "rupeeq.db"))
@@ -49,8 +47,6 @@ DEFAULT_TEMPLATE_LANGUAGE = os.getenv("WHATSAPP_TEMPLATE_LANGUAGE", "en")
 RESPONSE_COLLECTION_DAYS = max(1, int(os.getenv("RESPONSE_COLLECTION_DAYS", "3")))
 DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", str(RESPONSE_COLLECTION_DAYS)))
 MAX_UPLOAD_BYTES = 2_000_000
-MAX_PHOTO_BYTES = 5_000_000
-ALLOWED_PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 TEMPLATES = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 SECRET_KEY = os.getenv("APP_SECRET_KEY")
@@ -120,6 +116,48 @@ def maybe_purge_expired_data(min_interval_seconds: float = 300.0) -> None:
         purge_expired_data()
 
 
+def _ensure_marked_paid_constraint(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='debtors'"
+    ).fetchone()
+    if not row or not row[0] or "MARKED_PAID" in row[0]:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(
+        """
+        CREATE TABLE debtors_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            phone_e164 TEXT NOT NULL,
+            amount REAL,
+            message_kind TEXT NOT NULL DEFAULT 'payment' CHECK (message_kind IN ('payment','service')),
+            frequency TEXT NOT NULL CHECK (frequency IN ('one-time','monthly','6-monthly')),
+            payment_ref_id TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'PENDING_SEND' CHECK (status IN ('PENDING_SEND','SENT','SERVICE_SENT','DELIVERED','READ','CLAIMED_PAID','MARKED_PAID','VERIFIED_PAID','FAILED')),
+            wamid TEXT UNIQUE,
+            last_error TEXT,
+            updated_at TEXT NOT NULL,
+            verified_at TEXT,
+            verification_source TEXT
+        );
+        INSERT INTO debtors_new (
+            id, batch_id, name, phone_e164, amount, message_kind, frequency,
+            payment_ref_id, status, wamid, last_error, updated_at, verified_at, verification_source
+        )
+        SELECT
+            id, batch_id, name, phone_e164, amount, message_kind, frequency,
+            payment_ref_id, status, wamid, last_error, updated_at, verified_at, verification_source
+        FROM debtors;
+        DROP TABLE debtors;
+        ALTER TABLE debtors_new RENAME TO debtors;
+        CREATE INDEX IF NOT EXISTS idx_debtors_batch ON debtors(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_debtors_phone ON debtors(phone_e164);
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db() -> None:
     with closing(db()) as conn:
         conn.executescript(
@@ -170,6 +208,30 @@ def init_db() -> None:
             );
             """
         )
+        batch_cols = {row[1] for row in conn.execute("PRAGMA table_info(batches)")}
+        for col, ddl in (
+            ("owner_meta_id", "ALTER TABLE batches ADD COLUMN owner_meta_id TEXT"),
+            ("sender_name", "ALTER TABLE batches ADD COLUMN sender_name TEXT"),
+            ("upi_id", "ALTER TABLE batches ADD COLUMN upi_id TEXT"),
+            ("photo_url", "ALTER TABLE batches ADD COLUMN photo_url TEXT"),
+            ("industry", "ALTER TABLE batches ADD COLUMN industry TEXT NOT NULL DEFAULT 'general'"),
+            ("template_name", "ALTER TABLE batches ADD COLUMN template_name TEXT"),
+            ("template_language", "ALTER TABLE batches ADD COLUMN template_language TEXT NOT NULL DEFAULT 'en'"),
+        ):
+            if col not in batch_cols:
+                conn.execute(ddl)
+
+        debtor_cols = {row[1] for row in conn.execute("PRAGMA table_info(debtors)")}
+        for col, ddl in (
+            ("message_kind", "ALTER TABLE debtors ADD COLUMN message_kind TEXT NOT NULL DEFAULT 'payment'"),
+            ("last_error", "ALTER TABLE debtors ADD COLUMN last_error TEXT"),
+            ("verified_at", "ALTER TABLE debtors ADD COLUMN verified_at TEXT"),
+            ("verification_source", "ALTER TABLE debtors ADD COLUMN verification_source TEXT"),
+        ):
+            if col not in debtor_cols:
+                conn.execute(ddl)
+
+        _ensure_marked_paid_constraint(conn)
         conn.commit()
     purge_expired_data()
 
@@ -367,15 +429,29 @@ async def send_template(
             ],
         },
     }
+
+    last_err: Exception | None = None
     async with httpx.AsyncClient(timeout=20) as client:
-        res = await client.post(
-            f"{API_URL}/{phone_id}/messages",
-            headers={"Authorization": f"Bearer {token}"},
-            json=payload,
-        )
-        if res.is_error:
-            raise RuntimeError(f"HTTP {res.status_code}: {res.text[:400]}")
-        return res.json()["messages"][0]["id"]
+        for attempt in range(3):
+            try:
+                res = await client.post(
+                    f"{API_URL}/{phone_id}/messages",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json=payload,
+                )
+                if res.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                if res.is_error:
+                    raise RuntimeError(f"HTTP {res.status_code}: {res.text[:400]}")
+                return res.json()["messages"][0]["id"]
+            except Exception as exc:
+                last_err = exc
+                if attempt < 2 and isinstance(exc, httpx.TransportError):
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+    raise RuntimeError(str(last_err) if last_err else "WhatsApp send failed")
 
 
 async def dispatch_batch(
@@ -443,14 +519,22 @@ def summarize_debtors(debtors: list[dict]) -> dict[str, int]:
     }
     for row in debtors:
         st = row.get("status", "")
-        if st == "PENDING_SEND": counts["queued"] += 1
-        elif st in ("SENT", "SERVICE_SENT"): counts["sent"] += 1
-        elif st == "DELIVERED": counts["delivered"] += 1
-        elif st == "READ": counts["viewed"] += 1
-        elif st == "CLAIMED_PAID": counts["claimed_paid"] += 1
-        elif st == "MARKED_PAID": counts["marked_paid"] += 1
-        elif st == "VERIFIED_PAID": counts["verified_paid"] += 1
-        elif st == "FAILED": counts["failed"] += 1
+        if st == "PENDING_SEND":
+            counts["queued"] += 1
+        elif st in ("SENT", "SERVICE_SENT"):
+            counts["sent"] += 1
+        elif st == "DELIVERED":
+            counts["delivered"] += 1
+        elif st == "READ":
+            counts["viewed"] += 1
+        elif st == "CLAIMED_PAID":
+            counts["claimed_paid"] += 1
+        elif st == "MARKED_PAID":
+            counts["marked_paid"] += 1
+        elif st == "VERIFIED_PAID":
+            counts["verified_paid"] += 1
+        elif st == "FAILED":
+            counts["failed"] += 1
     return counts
 
 
@@ -463,8 +547,54 @@ def current_user(request: Request):
     return user
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def home(request: Request, auth_error: str | None = None):
+    maybe_purge_expired_data()
+    if request.method == "HEAD":
+        return Response(status_code=200)
+    user = request.session.get("user")
+    if not user:
+        return TEMPLATES.TemplateResponse(
+            request=request,
+            name="marketing.html",
+            context={
+                "auth_error": auth_error,
+                "mock_whatsapp": MOCK_WHATSAPP,
+                "env": ENV,
+                "collection_days": RESPONSE_COLLECTION_DAYS,
+                "retention_days": DATA_RETENTION_DAYS,
+            },
+        )
+    return TEMPLATES.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={
+            "user": user,
+            "auth_error": auth_error,
+            "mock_whatsapp": MOCK_WHATSAPP,
+            "env": ENV,
+            "collection_days": RESPONSE_COLLECTION_DAYS,
+            "retention_days": DATA_RETENTION_DAYS,
+        },
+    )
+
+
+@app.get("/welcome", response_class=HTMLResponse)
+async def marketing_page(request: Request):
+    return TEMPLATES.TemplateResponse(
+        request=request,
+        name="marketing.html",
+        context={
+            "mock_whatsapp": MOCK_WHATSAPP,
+            "env": ENV,
+            "collection_days": RESPONSE_COLLECTION_DAYS,
+            "retention_days": DATA_RETENTION_DAYS,
+        },
+    )
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def dashboard_page(request: Request, auth_error: str | None = None):
     maybe_purge_expired_data()
     user = request.session.get("user")
     return TEMPLATES.TemplateResponse(
@@ -486,7 +616,7 @@ async def dev_login(request: Request):
     if ENV == "production":
         raise HTTPException(404, "Not available in production")
     request.session["user"] = {"id": "local-dev-user", "name": "Local Tester"}
-    return RedirectResponse("/", status_code=302)
+    return RedirectResponse("/dashboard", status_code=302)
 
 
 @app.post("/auth/logout")
@@ -541,7 +671,11 @@ async def list_whatsapp_templates(user=Depends(current_user)):
 
 
 @app.post("/api/batches/preview-file")
-async def preview_batch_file(text: str = Form(""), file: UploadFile | None = File(None)):
+async def preview_batch_file(
+    user=Depends(current_user),
+    text: str = Form(""),
+    file: UploadFile | None = File(None),
+):
     merged = await extract_text_from_upload(file, text)
     return build_preview_payload(merged)
 
@@ -551,6 +685,7 @@ async def upload_batch_file(
     background_tasks: BackgroundTasks,
     user=Depends(current_user),
     submitter_phone: str = Form(...),
+    sender_name: str = Form(""),
     upi_id: str = Form(""),
     frequency: str = Form("one-time"),
     industry: str = Form("general"),
@@ -580,7 +715,7 @@ async def upload_batch_file(
 
     tpl = (template_name or "").strip() or DEFAULT_TEMPLATE_NAME
     lang = (template_language or "").strip() or DEFAULT_TEMPLATE_LANGUAGE
-    sender = user.get("name") or "RupeeQ"
+    sender = (sender_name or "").strip()[:120] or user.get("name") or "RupeeQ"
     ts = now()
     refs = []
 
@@ -752,6 +887,7 @@ async def data_deletion(request: Request):
     )
 
 
+@app.get("/healthz")
 @app.get("/health")
 async def health():
     return {"ok": True, "env": ENV, "mock_whatsapp": MOCK_WHATSAPP}

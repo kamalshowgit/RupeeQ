@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RupeeQ — Collect Dues on WhatsApp Without Awkward Follow-Ups</title>
+  <meta name="description" content="Upload CSV, Excel, or pasted lists, send approved WhatsApp payment reminders via Meta Cloud API, and reconcile paid replies in one dashboard. First 100 messages free." />
+  <link rel="icon" type="image/png" href="/static/App_Icon.png" />
+  <link rel="apple-touch-icon" href="/static/App_Icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f8f7;
+      --surface: #ffffff;
+      --ink: #0b1918;
+      --muted: #4b615e;
+      --line: #dfe7e5;
+      --teal: #0d9488;
+      --teal-dark: #0f766e;
+      --teal-deep: #064e49;
+      --mint: #d1fae5;
+      --amber: #fef3c7;
+      --amber-ink: #92400e;
+      --wa-bg: #efeae2;
+      --wa-green: #d9fdd3;
+      --shadow: 0 24px 60px -24px rgba(11, 25, 24, 0.18);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+    /* Top bar */
+    .promo-strip {
+      background: var(--ink);
+      color: #e6f4f1;
+      font-size: 0.82rem;
+      padding: 8px 16px;
+      text-align: center;
+      font-weight: 500;
+    }
+    .promo-strip a { color: #5eead4; font-weight: 700; text-decoration: none; margin-left: 6px; }
+    .promo-strip a:hover { text-decoration: underline; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(246, 248, 247, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 70px;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 1.22rem;
+      letter-spacing: -0.02em;
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      object-fit: cover;
+      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.22);
+    }
+    .nav-center { display: flex; gap: 26px; }
+    .nav-center a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 600;
+      transition: color 0.15s ease;
+    }
+    .nav-center a:hover { color: var(--ink); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    @media (max-width: 820px) { .nav-center { display: none; } }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.15s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--teal) 0%, var(--teal-deep) 100%);
+      color: #ffffff;
+      box-shadow: 0 12px 26px -10px rgba(13, 148, 136, 0.65);
+    }
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 16px 32px -10px rgba(13, 148, 136, 0.78);
+    }
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-ghost:hover { background: #eef3f2; }
+    .btn-sm { padding: 9px 15px; font-size: 0.86rem; border-radius: 10px; }
+    .btn-light {
+      background: #ffffff;
+      color: var(--ink);
+    }
+    .btn-light:hover { background: #ecfdf5; }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 64px 0 72px;
+      background:
+        radial-gradient(620px 380px at 12% 8%, rgba(13, 148, 136, 0.16), transparent 65%),
+        radial-gradient(520px 360px at 88% 18%, rgba(245, 158, 11, 0.12), transparent 65%);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 44px;
+      align-items: center;
+    }
+    @media (max-width: 920px) {
+      .hero { padding: 42px 0 52px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 34px; }
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #e6f7f5;
+      color: var(--teal-deep);
+      border: 1px solid #b2f0e8;
+    }
+    .pill.warm { background: var(--amber); color: var(--amber-ink); border-color: #fde68a; }
+    h1 {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-weight: 400;
+      font-size: clamp(2.85rem, 5.6vw, 4.45rem);
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      margin: 0 0 18px;
+    }
+    h1 em { font-style: italic; color: var(--teal-dark); }
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 540px;
+    }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+    .proof-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 22px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .proof-bar span::before { content: "● "; color: var(--teal); }
+
+    /* Interactive WhatsApp Phone Mockup */
+    .device {
+      background: #101d1c;
+      border-radius: 30px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .device-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px 12px;
+      color: #d1fae5;
+      font-size: 0.78rem;
+    }
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      padding: 2px;
+    }
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .mode-switch button.active { background: #5eead4; color: #052e2b; }
+    .wa-panel {
+      background: var(--wa-bg);
+      border-radius: 20px;
+      padding: 16px;
+      background-image: radial-gradient(rgba(11, 25, 24, 0.05) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+    .wa-contact {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #ffffff;
+      padding: 10px 12px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+    .wa-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--teal-deep);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+    .wa-bubble {
+      background: #ffffff;
+      border-radius: 4px 14px 14px 14px;
+      padding: 14px;
+      font-size: 0.85rem;
+      color: #111827;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .wa-meta {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: #64748b;
+    }
+    .wa-reply {
+      margin-top: 8px;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: #0284c7;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .wa-receipt {
+      margin-top: 10px;
+      margin-left: auto;
+      max-width: 82%;
+      background: var(--wa-green);
+      color: #064e3b;
+      border-radius: 12px 12px 4px 12px;
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    /* Verticals strip */
+    .verticals { padding: 26px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
+    .verticals-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+    .verticals-label { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-right: 6px; }
+    .chip { padding: 6px 13px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 0.84rem; font-weight: 600; color: var(--ink); }
+
+    /* Sections */
+    section.pad { padding: 72px 0; }
+    .section-title { text-align: center; max-width: 640px; margin: 0 auto 44px; }
+    .section-title .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--teal-dark); }
+    .section-title h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: clamp(2.1rem, 3.8vw, 3rem); line-height: 1.08; margin: 8px 0 10px; }
+    .section-title p { color: var(--muted); margin: 0; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    @media (max-width: 860px) { .grid-3 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 26px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+    .num {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: #e6f7f5; color: var(--teal-deep);
+      display: grid; place-items: center; font-weight: 800; font-size: 0.88rem; margin-bottom: 14px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1.12rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.93rem; }
+
+    /* Metric strip */
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 28px; }
+    @media (max-width: 780px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+    .metric { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; text-align: center; }
+    .metric strong { display: block; font-size: 1.65rem; font-weight: 800; color: var(--teal-deep); }
+    .metric span { font-size: 0.84rem; color: var(--muted); }
+
+    /* Pricing */
+    .pricing-wrap { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; max-width: 820px; margin: 0 auto; }
+    @media (max-width: 760px) { .pricing-wrap { grid-template-columns: 1fr; } }
+    .price-card { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 32px; display: flex; flex-direction: column; }
+    .price-card.pro { border: 2px solid var(--teal); box-shadow: var(--shadow); position: relative; }
+    .price-tag { position: absolute; top: -13px; right: 22px; background: var(--teal-deep); color: #fff; font-size: 0.74rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
+    .price { font-size: 2.5rem; font-weight: 800; letter-spacing: -0.03em; margin: 10px 0 4px; }
+    .price small { font-size: 0.95rem; font-weight: 500; color: var(--muted); }
+    .list { list-style: none; padding: 0; margin: 18px 0 26px; flex: 1; }
+    .list li { padding: 7px 0; font-size: 0.92rem; color: var(--muted); border-bottom: 1px dashed var(--line); }
+    .list li:last-child { border-bottom: none; }
+    .list li::before { content: "✓ "; color: var(--teal); font-weight: 800; }
+
+    /* CTA Band */
+    .cta-box {
+      background: linear-gradient(135deg, var(--ink) 0%, var(--teal-deep) 100%);
+      color: #ffffff;
+      border-radius: 26px;
+      padding: 54px 30px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .cta-box h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: clamp(2.2rem, 4.2vw, 3.2rem); margin: 0 0 12px; line-height: 1.06; }
+    .cta-box p { color: #d1fae5; margin: 0 auto 26px; max-width: 540px; }
+
+    footer { padding: 34px 0 48px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 0.86rem; }
+    footer a { color: var(--teal-dark); text-decoration: none; margin: 0 9px; font-weight: 600; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="promo-strip">
+    Launch offer: First 100 WhatsApp messages free for every new business
+    <a href="/auth/meta/start">Try Now →</a>
+  </div>
+
+  <header>
+    <div class="container nav">
+      <a href="/welcome" class="brand">
+        <img src="/static/App_Icon.png" alt="RupeeQ logo" />
+        <span>RupeeQ</span>
+      </a>
+      <nav class="nav-center">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/dashboard" class="btn btn-ghost btn-sm">Dashboard</a>
+        <a href="/auth/meta/start" class="btn btn-primary btn-sm">Try Now →</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="badge-row">
+            <span class="pill">Meta WhatsApp Cloud API</span>
+            <span class="pill warm">100 Free Messages</span>
+          </div>
+          <h1>Dues collected on WhatsApp—<em>without</em> awkward calls.</h1>
+          <p class="lead">
+            Drop a CSV, Excel sheet, or pasted list. RupeeQ formats approved Utility templates with your UPI ID, logs <strong>Paid</strong> taps, and keeps every batch ready for CSV reconciliation.
+          </p>
+          <div class="hero-cta">
+            <a href="/auth/meta/start" class="btn btn-primary">Try Now Free →</a>
+            <a href="/dashboard" class="btn btn-ghost">Open Test Console</a>
+          </div>
+          <div class="proof-bar">
+            <span>{{ collection_days }}-day response window</span>
+            <span>Auto-purge after {{ retention_days }} days</span>
+            <span>One-click data deletion</span>
+          </div>
+        </div>
+
+        <div class="device">
+          <div class="device-top">
+            <strong>rupeeq_business_update</strong>
+            <div class="mode-switch" role="tablist" aria-label="Preview template mode">
+              <button type="button" class="active" id="tabPayment" onclick="setPreviewMode('payment')">Payment</button>
+              <button type="button" id="tabService" onclick="setPreviewMode('service')">Service Notice</button>
+            </div>
+          </div>
+          <div class="wa-panel">
+            <div class="wa-contact">
+              <div class="wa-avatar">RQ</div>
+              <div>
+                <div style="font-weight:700;font-size:0.88rem;">RupeeQ</div>
+                <div style="font-size:0.74rem;color:#64748b;">Verified Business Update</div>
+              </div>
+            </div>
+            <div class="wa-bubble" id="waBubble">
+              Hello <strong>Kamal</strong>, this is an account update regarding your <strong>payment reminder of ₹12,345.00</strong> with <strong>Acme Traders</strong>. Please keep reference number <strong>RQ-TEST123456</strong> for your transaction records. Payment or account status: Please pay via UPI: <strong>business@bank</strong>. If you have already completed this transaction or have questions about your account statement, please reply to this message. Thank you.
+              <div class="wa-meta">
+                <span>Automated account update from RupeeQ.</span>
+                <span>3:02 PM</span>
+              </div>
+            </div>
+            <div class="wa-reply" id="waReplyBtn">Paid</div>
+            <div class="wa-receipt" id="waReceipt">✓✓ Logged in RupeeQ as Paid (Reply) · Ref RQ-TEST123456</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="verticals">
+      <div class="container verticals-inner">
+        <span class="verticals-label">Built for</span>
+        <span class="chip">PG &amp; Co-Living Rent</span>
+        <span class="chip">Jewellers &amp; Showrooms</span>
+        <span class="chip">Wholesale &amp; FMCG</span>
+        <span class="chip">Small Lending &amp; EMI</span>
+        <span class="chip">Recurring Subscriptions</span>
+      </div>
+    </div>
+
+    <section id="how-it-works" class="pad">
+      <div class="container">
+        <div class="section-title">
+          <div class="kicker">Workflow</div>
+          <h2>From spreadsheet to sent in 60 seconds</h2>
+          <p>No complex CRM setup. Preview every row, check totals, and dispatch in one flow.</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <div class="num">01</div>
+            <h3>Sign in with Meta</h3>
+            <p>Connect your business session and select your approved <code>rupeeq_business_update</code> template.</p>
+          </div>
+          <div class="card">
+            <div class="num">02</div>
+            <h3>Upload &amp; Validate</h3>
+            <p>Paste lines or upload CSV, XLSX, XLS, or TXT. Invalid phones and duplicates are flagged before queueing.</p>
+          </div>
+          <div class="card">
+            <div class="num">03</div>
+            <h3>Track &amp; Export</h3>
+            <p>Watch Queued, Sent, Paid (Reply), Marked, and Verified counts update—then download a clean CSV.</p>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><strong>100 Free</strong><span>Starter messages</span></div>
+          <div class="metric"><strong>₹499</strong><span>Per 1,000 messages</span></div>
+          <div class="metric"><strong>5 Vars</strong><span>Dynamic template slots</span></div>
+          <div class="metric"><strong>{{ retention_days }} Days</strong><span>Default retention purge</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="pad" style="background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
+      <div class="container">
+        <div class="section-title">
+          <div class="kicker">Capabilities</div>
+          <h2>Everything your accounts team needs</h2>
+          <p>Designed around real Indian billing habits—UPI IDs, ₹ formatting, and one-time or recurring schedules.</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <h3>Payment &amp; Service Modes</h3>
+            <p>Include an amount for payment reminders or leave it blank to send clean service notices.</p>
+          </div>
+          <div class="card">
+            <h3>One-Time, Monthly &amp; 6-Monthly</h3>
+            <p>Tag batches by billing cadence so follow-ups stay organized across cycles.</p>
+          </div>
+          <div class="card">
+            <h3>Privacy &amp; Self-Serve Wipe</h3>
+            <p>Auto-purged batches plus an instant <strong>Delete My Data</strong> control for Meta compliance.</p>
+          </div>
+        </div>
+        <div style="text-align:center;margin-top:34px;">
+          <a href="/auth/meta/start" class="btn btn-primary">Try Now With Your First Batch →</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="pad">
+      <div class="container">
+        <div class="section-title">
+          <div class="kicker">Pricing</div>
+          <h2>Start free, scale when dues move</h2>
+          <p>Simple transparent rates with zero lock-in contracts.</p>
+        </div>
+        <div class="pricing-wrap">
+          <div class="price-card">
+            <strong>Starter Trial</strong>
+            <div class="price">₹0 <small>/ first 100 msgs</small></div>
+            <ul class="list">
+              <li>Approved WhatsApp Utility template</li>
+              <li>CSV, Excel &amp; pasted text preview</li>
+              <li>Live batch tracker &amp; CSV export</li>
+              <li>Instant Delete My Data option</li>
+            </ul>
+            <a href="/auth/meta/start" class="btn btn-ghost" style="width:100%;">Try Now Free</a>
+          </div>
+          <div class="price-card pro">
+            <span class="price-tag">Most Popular</span>
+            <strong>Growth Batches</strong>
+            <div class="price">₹499 <small>/ 1,000 msgs</small></div>
+            <ul class="list">
+              <li>Everything in Starter Trial</li>
+              <li>One-time, monthly &amp; 6-monthly tags</li>
+              <li>Unique reference IDs &amp; UPI tracking</li>
+              <li>Email support at oraai2025@gmail.com</li>
+            </ul>
+            <a href="/auth/meta/start" class="btn btn-primary" style="width:100%;">Try Now →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pad" style="padding-top:16px;">
+      <div class="container">
+        <div class="cta-box">
+          <h2>Ready to send your first reminder batch?</h2>
+          <p>Connect with Meta to open the RupeeQ console, preview your recipients, and test live delivery.</p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
+            <a href="/auth/meta/start" class="btn btn-primary">Try Now →</a>
+            <a href="/dashboard" class="btn btn-light">Open Dashboard</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <span>© 2026 RupeeQ</span>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/privacy-policy">Privacy Policy</a>
+      <a href="/terms-of-service">Terms of Service</a>
+      <a href="/data-deletion">Data Deletion</a>
+      <a href="mailto:oraai2025@gmail.com">oraai2025@gmail.com</a>
+    </div>
+  </footer>
+
+  <script>
+    function setPreviewMode(mode) {
+      const payTab = document.getElementById("tabPayment");
+      const svcTab = document.getElementById("tabService");
+      const bubble = document.getElementById("waBubble");
+      const replyBtn = document.getElementById("waReplyBtn");
+      const receipt = document.getElementById("waReceipt");
+
+      if (mode === "service") {
+        svcTab.classList.add("active");
+        payTab.classList.remove("active");
+        bubble.innerHTML = `Hello <strong>Kamal</strong>, this is an account update regarding your <strong>service notice</strong> with <strong>Acme Traders</strong>. Please keep reference number <strong>RQ-SVC00192</strong> for your transaction records. Payment or account status: <strong>No payment required</strong>. If you have already completed this transaction or have questions about your account statement, please reply to this message. Thank you.<div class="wa-meta"><span>Automated account update from RupeeQ.</span><span>3:04 PM</span></div>`;
+        replyBtn.textContent = "Acknowledge";
+        receipt.textContent = "✓✓ Logged in RupeeQ as Service Sent · Ref RQ-SVC00192";
+      } else {
+        payTab.classList.add("active");
+        svcTab.classList.remove("active");
+        bubble.innerHTML = `Hello <strong>Kamal</strong>, this is an account update regarding your <strong>payment reminder of ₹12,345.00</strong> with <strong>Acme Traders</strong>. Please keep reference number <strong>RQ-TEST123456</strong> for your transaction records. Payment or account status: Please pay via UPI: <strong>business@bank</strong>. If you have already completed this transaction or have questions about your account statement, please reply to this message. Thank you.<div class="wa-meta"><span>Automated account update from RupeeQ.</span><span>3:02 PM</span></div>`;
+        replyBtn.textContent = "Paid";
+        receipt.textContent = "✓✓ Logged in RupeeQ as Paid (Reply) · Ref RQ-TEST123456";
+      }
+    }
+  </script>
+</body>
+</html>
